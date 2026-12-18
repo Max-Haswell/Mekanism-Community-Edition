@@ -28,15 +28,15 @@ public class ContainerChemicalWasher extends Container
 
 		int slotY;
 
-		for (slotY = 0; slotY < 3; slotY++)
+		for(slotY = 0; slotY < 3; slotY++)
 		{
-			for (int slotX = 0; slotX < 9; slotX++)
+			for(int slotX = 0; slotX < 9; slotX++)
 			{
 				addSlotToContainer(new Slot(inventory, slotX + slotY * 9 + 9, 8 + slotX * 18, 84 + slotY * 18));
 			}
 		}
 
-		for (slotY = 0; slotY < 9; slotY++)
+		for(slotY = 0; slotY < 9; slotY++)
 		{
 			addSlotToContainer(new Slot(inventory, slotY, 8 + slotY * 18, 142));
 		}
@@ -75,106 +75,112 @@ public class ContainerChemicalWasher extends Container
 	public ItemStack transferStackInSlot(EntityPlayer player, int slotID)
 	{
 		ItemStack stack = null;
-		Slot currentSlot = (Slot) inventorySlots.get(slotID);
+		Slot currentSlot = (Slot)inventorySlots.get(slotID);
 
-		if (currentSlot != null && currentSlot.getHasStack())
+		if(currentSlot != null && currentSlot.getHasStack())
 		{
+			
+			int inputSlot = 0;
+			int outputSlot = 1;
+			int tankSlot = 2;
+			int dischargeSlot = 3;
+			int firstGenericInvSlot = 4;
+			int firstHotbarSlot = 31;
+			int lastHotbarSlot = inventorySlots.size();
+
 			ItemStack slotStack = currentSlot.getStack();
 			stack = slotStack.copy();
 
-			if (slotID == 1)
+			//System.out.println(inventorySlots.size());
+
+			if(slotID == outputSlot)
 			{
-				if (!mergeItemStack(slotStack, 4, inventorySlots.size(), true))
+				if(!mergeItemStack(slotStack, firstGenericInvSlot, lastHotbarSlot, true))
 				{
 					return null;
 				}
 			}
-			else if (FluidContainerRegistry.isFilledContainer(slotStack) && FluidContainerRegistry.getFluidForFilledItem(slotStack).getFluid() == FluidRegistry.WATER)
+			else if(FluidContainerRegistry.isFilledContainer(slotStack) && FluidContainerRegistry.getFluidForFilledItem(slotStack).getFluid() == FluidRegistry.WATER)
 			{
-				if (slotID != 0)
+				if(slotID != inputSlot)
 				{
-					if (!mergeItemStack(slotStack, 0, 1, false))
+					if(!mergeItemStack(slotStack, inputSlot, outputSlot, false))
+					{
+						return null;
+					}
+				}
+				else {
+					if(!mergeItemStack(slotStack, firstGenericInvSlot, lastHotbarSlot, true))
+					{
+						return null;
+					}
+				}
+			}
+			else if(slotStack.getItem() instanceof IGasItem)
+			{
+				if(slotID != tankSlot)
+				{
+					if(!mergeItemStack(slotStack, tankSlot, dischargeSlot, false))
+					{
+						return null;
+					}
+				}
+				else {
+					if(!mergeItemStack(slotStack, firstGenericInvSlot, lastHotbarSlot, true))
+					{
+						return null;
+					}
+				}
+			}
+			else if(ChargeUtils.canBeDischarged(slotStack))
+			{
+				if(slotID != dischargeSlot)
+				{
+					if(!mergeItemStack(slotStack, dischargeSlot, firstGenericInvSlot, false))
 					{
 						return null;
 					}
 				}
 				else
 				{
-					if (!mergeItemStack(slotStack, 4, inventorySlots.size(), true))
+					if(!mergeItemStack(slotStack, firstGenericInvSlot, lastHotbarSlot, true))
 					{
 						return null;
 					}
 				}
 			}
-			else if (slotStack.getItem() instanceof IGasItem)
-			{
-				if (slotID != 2)
+			else {
+				if(slotID >= firstGenericInvSlot && slotID < firstHotbarSlot)
 				{
-					if (!mergeItemStack(slotStack, 2, 3, false))
+					if(!mergeItemStack(slotStack, firstHotbarSlot, lastHotbarSlot, false))
 					{
 						return null;
 					}
 				}
-				else
+				else if(slotID >= firstHotbarSlot && slotID <= lastHotbarSlot)
 				{
-					if (!mergeItemStack(slotStack, 4, inventorySlots.size(), true))
+					if(!mergeItemStack(slotStack, firstGenericInvSlot, firstHotbarSlot, false))
 					{
 						return null;
 					}
 				}
-			}
-			else if (ChargeUtils.canBeDischarged(slotStack))
-			{
-				if (slotID != 3)
-				{
-					if (!mergeItemStack(slotStack, 3, 4, false))
-					{
-						return null;
-					}
-				}
-				else if (slotID == 3)
-				{
-					if (!mergeItemStack(slotStack, 4, inventorySlots.size(), true))
-					{
-						return null;
-					}
-				}
-			}
-			else
-			{
-				if (slotID >= 4 && slotID <= 30)
-				{
-					if (!mergeItemStack(slotStack, 31, inventorySlots.size(), false))
-					{
-						return null;
-					}
-				}
-				else if (slotID > 31)
-				{
-					if (!mergeItemStack(slotStack, 4, 30, false))
-					{
-						return null;
-					}
-				}
-				else
-				{
-					if (!mergeItemStack(slotStack, 4, inventorySlots.size(), true))
+				else {
+					if(!mergeItemStack(slotStack, firstGenericInvSlot, lastHotbarSlot, true))
 					{
 						return null;
 					}
 				}
 			}
 
-			if (slotStack.stackSize == 0)
+			if(slotStack.stackSize == 0)
 			{
-				currentSlot.putStack((ItemStack) null);
+				currentSlot.putStack((ItemStack)null);
 			}
-			else
-			{
+			else {
 				currentSlot.onSlotChanged();
 			}
 
-			if (slotStack.stackSize == stack.stackSize)
+			if(slotStack.stackSize == stack.stackSize)
 			{
 				return null;
 			}

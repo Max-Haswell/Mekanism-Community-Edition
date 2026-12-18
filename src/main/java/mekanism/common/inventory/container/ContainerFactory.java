@@ -23,77 +23,60 @@ public class ContainerFactory extends Container
 	{
 		tileEntity = tentity;
 
-		addSlotToContainer(new SlotDischarge(tentity, 1, 7, 13));
+		int utilityY = tileEntity.tier == FactoryTier.ULTIMATE ? 82 : 13;
+		int extraX = tileEntity.tier == FactoryTier.ULTIMATE ? 29 : 7;
+
+		addSlotToContainer(new SlotDischarge(tentity, 1, 7, utilityY));
 		addSlotToContainer(new Slot(tentity, 2, 180, 75));
 		addSlotToContainer(new Slot(tentity, 3, 180, 112));
-		addSlotToContainer(new Slot(tentity, 4, 7, 57));
+		addSlotToContainer(new Slot(tentity, 4, extraX, tileEntity.tier == FactoryTier.ULTIMATE ? 82 : 57));
 
-		if (tileEntity.tier == FactoryTier.BASIC)
+		for(int i = 0; i < tileEntity.tier.processes; i++)
 		{
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 55 + (i * 38);
-
-				addSlotToContainer(new Slot(tentity, 5 + i, xAxis, 13));
-			}
-
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 55 + (i * 38);
-
-				addSlotToContainer(new SlotOutput(tentity, tileEntity.tier.processes + 5 + i, xAxis, 57));
-			}
-		}
-		else if (tileEntity.tier == FactoryTier.ADVANCED)
-		{
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 35 + (i * 26);
-
-				addSlotToContainer(new Slot(tentity, 5 + i, xAxis, 13));
-			}
-
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 35 + (i * 26);
-
-				addSlotToContainer(new SlotOutput(tentity, tileEntity.tier.processes + 5 + i, xAxis, 57));
-			}
-		}
-		else if (tileEntity.tier == FactoryTier.ELITE)
-		{
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 29 + (i * 19);
-
-				addSlotToContainer(new Slot(tentity, 5 + i, xAxis, 13));
-			}
-
-			for (int i = 0; i < tileEntity.tier.processes; i++)
-			{
-				int xAxis = 29 + (i * 19);
-
-				addSlotToContainer(new SlotOutput(tentity, tileEntity.tier.processes + 5 + i, xAxis, 57));
-			}
+			addSlotToContainer(new Slot(tentity, 5+i, getProcessX(i), 13));
 		}
 
+		for(int i = 0; i < tileEntity.tier.processes; i++)
+		{
+			addSlotToContainer(new SlotOutput(tentity, tileEntity.tier.processes+5+i, getProcessX(i), 57));
+		}
+
+		int inventoryY = tileEntity.tier == FactoryTier.ULTIMATE ? 111 : 95;
 		int slotY;
 
-		for (slotY = 0; slotY < 3; slotY++)
+		for(slotY = 0; slotY < 3; slotY++)
 		{
-			for (int slotX = 0; slotX < 9; slotX++)
+			for(int slotX = 0; slotX < 9; slotX++)
 			{
-				addSlotToContainer(new Slot(inventory, slotX + slotY * 9 + 9, 8 + slotX * 18, 95 + slotY * 18));
+				addSlotToContainer(new Slot(inventory, slotX + slotY * 9 + 9, 8 + slotX * 18, inventoryY + slotY * 18));
 			}
 		}
 
-		for (int slotX = 0; slotX < 9; slotX++)
+		for(int slotX = 0; slotX < 9; slotX++)
 		{
-			addSlotToContainer(new Slot(inventory, slotX, 8 + slotX * 18, 153));
+			addSlotToContainer(new Slot(inventory, slotX, 8 + slotX * 18, inventoryY + 58));
 		}
 
 		tileEntity.open(inventory.player);
 		tileEntity.openInventory();
+	}
+
+	private int getProcessX(int process)
+	{
+		if(tileEntity.tier == FactoryTier.BASIC)
+		{
+			return 55 + process * 38;
+		}
+		else if(tileEntity.tier == FactoryTier.ADVANCED)
+		{
+			return 35 + process * 26;
+		}
+		else if(tileEntity.tier == FactoryTier.ELITE)
+		{
+			return 29 + process * 19;
+		}
+
+		return 7 + process * 18;
 	}
 
 	@Override
@@ -126,139 +109,133 @@ public class ContainerFactory extends Container
 	public ItemStack transferStackInSlot(EntityPlayer player, int slotID)
 	{
 		ItemStack stack = null;
-		Slot currentSlot = (Slot) inventorySlots.get(slotID);
-
-		if (currentSlot != null && currentSlot.getHasStack())
+		Slot currentSlot = (Slot)inventorySlots.get(slotID);
+		
+		if(currentSlot != null && currentSlot.getHasStack())
 		{
 			ItemStack slotStack = currentSlot.getStack();
 			stack = slotStack.copy();
 
-			if (isOutputSlot(slotID))
+			if(isOutputSlot(slotID))
 			{
-				if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+				if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 				{
 					return null;
 				}
 			}
-			else if (slotID != 1 && slotID != 2 && isProperMachine(slotStack) && !slotStack.isItemEqual(tileEntity.getMachineStack()))
+			else if(slotID != 1 && slotID != 2 && isProperMachine(slotStack) && !slotStack.isItemEqual(tileEntity.getMachineStack()))
 			{
-				if (!mergeItemStack(slotStack, 1, 2, false))
+				if(!mergeItemStack(slotStack, 1, 2, false))
 				{
 					return null;
 				}
 			}
-			else if (slotID == 2)
+			else if(slotID == 2)
 			{
-				if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+				if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 				{
 					return null;
 				}
 			}
-			else if (tileEntity.recipeType.getAnyRecipe(slotStack, tileEntity.gasTank.getGasType(), tileEntity.infuseStored) != null)
+			else if(tileEntity.recipeType.getAnyRecipe(slotStack, tileEntity.gasTank.getGasType(), tileEntity.infuseStored) != null)
 			{
-				if (!isInputSlot(slotID))
+				if(!isInputSlot(slotID))
 				{
-					if (!mergeItemStack(slotStack, 4, 4 + tileEntity.tier.processes, false))
+					if(!mergeItemStack(slotStack, 4, 4+tileEntity.tier.processes, false))
 					{
 						return null;
 					}
 				}
-				else
-				{
-					if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+				else {
+					if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 					{
 						return null;
 					}
 				}
 			}
-			else if (ChargeUtils.canBeDischarged(slotStack))
+			else if(ChargeUtils.canBeDischarged(slotStack))
 			{
-				if (slotID != 0)
+				if(slotID != 0)
 				{
-					if (!mergeItemStack(slotStack, 0, 1, false))
+					if(!mergeItemStack(slotStack, 0, 1, false))
 					{
 						return null;
 					}
 				}
-				else if (slotID == 0)
+				else if(slotID == 0)
 				{
-					if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+					if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 					{
 						return null;
 					}
 				}
 			}
-			else if (tileEntity.recipeType.getItemGas(slotStack) != null)
+			else if(tileEntity.recipeType.getItemGas(slotStack) != null)
 			{
-				if (slotID >= tileEntity.inventory.length - 1)
+				if(slotID >= tileEntity.inventory.length-1)
 				{
-					if (!mergeItemStack(slotStack, 3, 4, false))
+					if(!mergeItemStack(slotStack, 3, 4, false))
 					{
 						return null;
 					}
 				}
-				else
-				{
-					if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+				else {
+					if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 					{
 						return null;
 					}
 				}
 			}
-			else if (tileEntity.recipeType == RecipeType.INFUSING && InfuseRegistry.getObject(slotStack) != null && (tileEntity.infuseStored.type == null || tileEntity.infuseStored.type == InfuseRegistry.getObject(slotStack).type))
+			else if(tileEntity.recipeType == RecipeType.INFUSING && InfuseRegistry.getObject(slotStack) != null && (tileEntity.infuseStored.type == null || tileEntity.infuseStored.type == InfuseRegistry.getObject(slotStack).type))
 			{
-				if (slotID >= tileEntity.inventory.length - 1)
+				if(slotID >= tileEntity.inventory.length-1)
 				{
-					if (!mergeItemStack(slotStack, 3, 4, false))
+					if(!mergeItemStack(slotStack, 3, 4, false))
 					{
 						return null;
 					}
 				}
-				else
-				{
-					if (!mergeItemStack(slotStack, tileEntity.inventory.length - 1, inventorySlots.size(), true))
+				else {
+					if(!mergeItemStack(slotStack, tileEntity.inventory.length-1, inventorySlots.size(), true))
 					{
 						return null;
 					}
 				}
 			}
-			else
-			{
-				int slotEnd = tileEntity.inventory.length - 1;
+			else {
+				int slotEnd = tileEntity.inventory.length-1;
 
-				if (slotID >= slotEnd && slotID <= (slotEnd + 26))
+				if(slotID >= slotEnd && slotID <= (slotEnd+26))
 				{
-					if (!mergeItemStack(slotStack, (slotEnd + 27), inventorySlots.size(), false))
+					if(!mergeItemStack(slotStack, (slotEnd+27), inventorySlots.size(), false))
 					{
 						return null;
 					}
 				}
-				else if (slotID > (slotEnd + 26))
+				else if(slotID > (slotEnd+26))
 				{
-					if (!mergeItemStack(slotStack, slotEnd, (slotEnd + 26), false))
+					if(!mergeItemStack(slotStack, slotEnd, (slotEnd+26), false))
 					{
 						return null;
 					}
 				}
-				else
-				{
-					if (!mergeItemStack(slotStack, slotEnd, inventorySlots.size(), true))
+				else {
+					if(!mergeItemStack(slotStack, slotEnd, inventorySlots.size(), true))
 					{
 						return null;
 					}
 				}
 			}
 
-			if (slotStack.stackSize == 0)
+			if(slotStack.stackSize == 0)
 			{
-				currentSlot.putStack((ItemStack) null);
+				currentSlot.putStack((ItemStack)null);
 			}
-			else
-			{
+			else {
 				currentSlot.onSlotChanged();
 			}
 
-			if (slotStack.stackSize == stack.stackSize)
+			if(slotStack.stackSize == stack.stackSize)
 			{
 				return null;
 			}
@@ -271,9 +248,9 @@ public class ContainerFactory extends Container
 
 	public boolean isProperMachine(ItemStack itemStack)
 	{
-		if (itemStack != null && itemStack.getItem() instanceof ItemBlockMachine)
+		if(itemStack != null && itemStack.getItem() instanceof ItemBlockMachine)
 		{
-			for (RecipeType type : RecipeType.values())
+			for(RecipeType type : RecipeType.values())
 			{
 				return itemStack.isItemEqual(type.getStack());
 			}
@@ -284,11 +261,11 @@ public class ContainerFactory extends Container
 
 	public boolean isInputSlot(int slot)
 	{
-		return slot >= 4 && slot < 4 + tileEntity.tier.processes;
+		return slot >= 4 && slot < 4+tileEntity.tier.processes;
 	}
 
 	public boolean isOutputSlot(int slot)
 	{
-		return slot >= 4 + tileEntity.tier.processes && slot < 4 + tileEntity.tier.processes * 2;
+		return slot >= 4+tileEntity.tier.processes && slot < 4+tileEntity.tier.processes*2;
 	}
 }

@@ -1,17 +1,30 @@
 package mekanism.common.tile;
 
 import io.netty.buffer.ByteBuf;
+
+import java.util.ArrayList;
+
 import mekanism.api.Coord4D;
 import mekanism.api.IConfigurable;
-import mekanism.api.MekanismConfig;
+import mekanism.api.MekanismConfig.general;
 import mekanism.api.Range4D;
 import mekanism.common.Mekanism;
-import mekanism.common.Tier;
-import mekanism.common.base.*;
-import mekanism.common.network.PacketTileEntity;
+import mekanism.common.Tier.BaseTier;
+import mekanism.common.Tier.FluidTankTier;
+import mekanism.common.base.IActiveState;
+import mekanism.common.base.IFluidContainerManager;
+import mekanism.common.base.ISustainedTank;
+import mekanism.common.base.ITankManager;
+import mekanism.common.base.ITierUpgradeable;
+import mekanism.common.network.PacketTileEntity.TileEntityMessage;
 import mekanism.common.security.ISecurityTile;
 import mekanism.common.tile.component.TileComponentSecurity;
-import mekanism.common.util.*;
+import mekanism.common.util.FluidContainerUtils;
+import mekanism.common.util.FluidContainerUtils.ContainerEditMode;
+import mekanism.common.util.InventoryUtils;
+import mekanism.common.util.LangUtils;
+import mekanism.common.util.MekanismUtils;
+import mekanism.common.util.PipeUtils;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -19,52 +32,67 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.MathHelper;
 import net.minecraftforge.common.util.ForgeDirection;
-import net.minecraftforge.fluids.*;
+import net.minecraftforge.fluids.Fluid;
+import net.minecraftforge.fluids.FluidContainerRegistry;
+import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidTank;
+import net.minecraftforge.fluids.FluidTankInfo;
+import net.minecraftforge.fluids.IFluidContainerItem;
+import net.minecraftforge.fluids.IFluidHandler;
 
-import java.util.ArrayList;
-
-public class TileEntityFluidTank extends TileEntityContainerBlock
-		implements IActiveState, IConfigurable, IFluidHandler, ISustainedTank, IFluidContainerManager, ITankManager,
-		ISecurityTile, ITierUpgradeable
+public class TileEntityFluidTank extends TileEntityContainerBlock implements IActiveState, IConfigurable, IFluidHandler, ISustainedTank, IFluidContainerManager, ITankManager, ISecurityTile, ITierUpgradeable
 {
 	public boolean isActive;
+
 	public boolean clientActive;
+	
 	public FluidTank fluidTank;
-	public FluidContainerUtils.ContainerEditMode editMode = FluidContainerUtils.ContainerEditMode.BOTH;
-	public Tier.FluidTankTier tier = Tier.FluidTankTier.BASIC;
+	
+	public ContainerEditMode editMode = ContainerEditMode.BOTH;
+	
+	public FluidTankTier tier = FluidTankTier.BASIC;
+	
 	public int updateDelay;
+	
 	public int prevAmount;
+	
 	public int valve;
 	public Fluid valveFluid;
+	
 	public float prevScale;
+	
 	public boolean needsPacket;
+	
 	public int currentRedstoneLevel;
+	
 	public TileComponentSecurity securityComponent = new TileComponentSecurity(this);
-
-	public TileEntityFluidTank()
+	
+	public TileEntityFluidTank() 
 	{
 		super("FluidTank");
-		this.fluidTank = new FluidTank(this.tier.storage);
-		this.inventory = new ItemStack[2];
+		
+		fluidTank = new FluidTank(tier.storage);
+		inventory = new ItemStack[2];
 	}
-
+	
 	@Override
-	public boolean upgrade(Tier.BaseTier upgradeTier)
+	public boolean upgrade(BaseTier upgradeTier)
 	{
-		if (upgradeTier.ordinal() != this.tier.ordinal() + 1)
+		if(upgradeTier.ordinal() != tier.ordinal()+1)
 		{
 			return false;
 		}
-		else
-		{
-			this.tier = Tier.FluidTankTier.values()[upgradeTier.ordinal()];
-			this.fluidTank.setCapacity(this.tier.storage);
-			Mekanism.packetHandler.sendToReceivers(new PacketTileEntity.TileEntityMessage(Coord4D.get(this), this.getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
-			this.markDirty();
-			return true;
-		}
+		
+		tier = FluidTankTier.values()[upgradeTier.ordinal()];
+		fluidTank.setCapacity(tier.storage);
+		
+		Mekanism.packetHandler.sendToReceivers(new TileEntityMessage(Coord4D.get(this), getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
+		markDirty();
+		
+		return true;
 	}
-
+	
 	@Override
 	public boolean canSetFacing(int facing)
 	{
@@ -72,186 +100,196 @@ public class TileEntityFluidTank extends TileEntityContainerBlock
 	}
 
 	@Override
-	public void onUpdate()
+	public void onUpdate() 
 	{
-		if (this.worldObj.isRemote)
+		if(worldObj.isRemote)
 		{
-			if (this.updateDelay > 0)
+			if(updateDelay > 0)
 			{
-				--this.updateDelay;
-				if (this.updateDelay == 0 && this.clientActive != this.isActive)
+				updateDelay--;
+
+				if(updateDelay == 0 && clientActive != isActive)
 				{
-					this.isActive = this.clientActive;
-					MekanismUtils.updateBlock(this.worldObj, this.xCoord, this.yCoord, this.zCoord);
+					isActive = clientActive;
+					MekanismUtils.updateBlock(worldObj, xCoord, yCoord, zCoord);
 				}
 			}
+			
+			float targetScale = (float)(fluidTank.getFluid() != null ? fluidTank.getFluid().amount : 0)/fluidTank.getCapacity();
 
-			float targetScale = (float) (this.fluidTank.getFluid() != null ? this.fluidTank.getFluid().amount : 0) / (float) this.fluidTank.getCapacity();
-			if ((double) Math.abs(this.prevScale - targetScale) > 0.01D)
+			if(Math.abs(prevScale - targetScale) > 0.01)
 			{
-				this.prevScale = (9.0F * this.prevScale + targetScale) / 10.0F;
+				prevScale = (9*prevScale + targetScale)/10;
 			}
 		}
-		else
-		{
-			if (this.updateDelay > 0)
+		else {
+			if(updateDelay > 0)
 			{
-				--this.updateDelay;
-				if (this.updateDelay == 0 && this.clientActive != this.isActive)
+				updateDelay--;
+
+				if(updateDelay == 0 && clientActive != isActive)
 				{
-					this.needsPacket = true;
+					needsPacket = true;
 				}
 			}
-
-			if (this.valve > 0)
+			
+			if(valve > 0)
 			{
-				--this.valve;
-				if (this.valve == 0)
+				valve--;
+				
+				if(valve == 0)
 				{
-					this.valveFluid = null;
-					this.needsPacket = true;
+					valveFluid = null;
+					needsPacket = true;
 				}
 			}
-
-			if (this.fluidTank.getFluidAmount() != this.prevAmount)
+			
+			if(fluidTank.getFluidAmount() != prevAmount)
 			{
 				MekanismUtils.saveChunk(this);
-				this.needsPacket = true;
+				needsPacket = true;
 			}
-
-			this.prevAmount = this.fluidTank.getFluidAmount();
-			if (this.inventory[0] != null)
+			
+			prevAmount = fluidTank.getFluidAmount();
+			
+			if(inventory[0] != null)
 			{
-				this.manageInventory();
+				manageInventory();
 			}
-
-			if (this.isActive)
+			
+			if(isActive)
 			{
-				this.activeEmit();
+				activeEmit();
 			}
+			
+			int newRedstoneLevel = getRedstoneLevel();
 
-			int newRedstoneLevel = this.getRedstoneLevel();
-			if (newRedstoneLevel != this.currentRedstoneLevel)
+			if(newRedstoneLevel != currentRedstoneLevel)
 			{
-				this.markDirty();
-				this.currentRedstoneLevel = newRedstoneLevel;
+				markDirty();
+				currentRedstoneLevel = newRedstoneLevel;
 			}
-
-			if (this.needsPacket)
+			
+			if(needsPacket)
 			{
-				Mekanism.packetHandler.sendToAllAround(new PacketTileEntity.TileEntityMessage(Coord4D.get(this), this.getNetworkedData(new ArrayList())), Coord4D.get(this).getTargetPoint(50.0D));
+				Mekanism.packetHandler.sendToAllAround(new TileEntityMessage(Coord4D.get(this), getNetworkedData(new ArrayList())), Coord4D.get(this).getTargetPoint(50));
 			}
-
-			this.needsPacket = false;
+			
+			needsPacket = false;
 		}
-
 	}
-
+	
 	@Override
 	public String getInventoryName()
 	{
-		return LangUtils.localize("tile.FluidTank" + this.tier.getBaseTier().getName() + ".name");
+		return LangUtils.localize("tile.FluidTank" + tier.getBaseTier().getName() + ".name");
 	}
-
+	
 	private void activeEmit()
 	{
-		if (this.fluidTank.getFluid() != null)
+		if(fluidTank.getFluid() != null)
 		{
-			TileEntity tileEntity = Coord4D.get(this).getFromSide(ForgeDirection.DOWN).getTileEntity(this.worldObj);
-			if (tileEntity instanceof IFluidHandler)
+			TileEntity tileEntity = Coord4D.get(this).getFromSide(ForgeDirection.DOWN).getTileEntity(worldObj);
+
+			if(tileEntity instanceof IFluidHandler)
 			{
-				FluidStack toDrain = new FluidStack(this.fluidTank.getFluid(), Math.min(this.tier.output, this.fluidTank.getFluidAmount()));
-				this.fluidTank.drain(((IFluidHandler) tileEntity).fill(ForgeDirection.UP, toDrain, true), true);
+				FluidStack toDrain = new FluidStack(fluidTank.getFluid(), Math.min(tier.output, fluidTank.getFluidAmount()));
+				fluidTank.drain(((IFluidHandler)tileEntity).fill(ForgeDirection.UP, toDrain, true), true);
 			}
 		}
-
 	}
-
+	
 	private void manageInventory()
 	{
-		if (this.inventory[0] != null)
+		if(inventory[0] != null)
 		{
-			if (this.inventory[0].getItem() instanceof IFluidContainerItem)
+			if(inventory[0].getItem() instanceof IFluidContainerItem)
 			{
-				if (this.editMode == FluidContainerUtils.ContainerEditMode.FILL && this.fluidTank.getFluidAmount() > 0)
+				if(editMode == ContainerEditMode.FILL && fluidTank.getFluidAmount() > 0)
 				{
 					// TODO gamerforEA code replace, old code:
-					// FluidContainerUtils.handleContainerItemFill(this, this.fluidTank, 0, 1);
-					ItemStack prevStack = this.inventory[0];
-					if (prevStack.stackSize > 1)
+					// FluidContainerUtils.handleContainerItemFill(this, fluidTank, 0, 1);
+					ItemStack prevStack = inventory[0];
+					if(prevStack.stackSize > 1)
 					{
 						prevStack = prevStack.copy();
-						this.inventory[0].stackSize = 1;
+						inventory[0].stackSize = 1;
 					}
 
-					FluidContainerUtils.handleContainerItemFill(this, this.fluidTank, 0, 1);
+					FluidContainerUtils.handleContainerItemFill(this, fluidTank, 0, 1);
 
-					if (prevStack.stackSize > 1)
+					if(prevStack.stackSize > 1)
 					{
-						ItemStack newStack = this.inventory[0];
-						if (newStack == null || newStack.stackSize <= 0)
+						ItemStack newStack = inventory[0];
+						if(newStack == null || newStack.stackSize <= 0)
 						{
-							this.inventory[0] = prevStack;
+							inventory[0] = prevStack;
 							prevStack.stackSize--;
 						}
 						else
-							this.worldObj.spawnEntityInWorld(new EntityItem(this.worldObj, this.xCoord, this.yCoord + 0.5, this.zCoord, newStack.copy()));
+						{
+							worldObj.spawnEntityInWorld(new EntityItem(worldObj, xCoord, yCoord + 0.5, zCoord, newStack.copy()));
+						}
 					}
 					// TODO gamerforEA code end
 				}
-				else if (this.editMode == FluidContainerUtils.ContainerEditMode.EMPTY)
+				else if(editMode == ContainerEditMode.EMPTY)
 				{
-					FluidStack ret = FluidContainerUtils.handleContainerItemEmpty(this, this.inventory, this.fluidTank.getFluid(), this.getCurrentNeeded(), 0, 1, null);
-					if (ret != null)
+					FluidStack ret = FluidContainerUtils.handleContainerItemEmpty(this, inventory, fluidTank.getFluid(), getCurrentNeeded(), 0, 1, null);
+					
+					if(ret != null)
 					{
-						this.fluidTank.setFluid(PipeUtils.copy(ret, Math.min(this.fluidTank.getCapacity(), ret.amount)));
-						int rejects = Math.max(0, ret.amount - this.fluidTank.getCapacity());
-						if (rejects > 0)
+						fluidTank.setFluid(PipeUtils.copy(ret, Math.min(fluidTank.getCapacity(), ret.amount)));
+						
+						int rejects = Math.max(0, ret.amount - fluidTank.getCapacity());
+						
+						if(rejects > 0)
 						{
-							this.pushUp(PipeUtils.copy(ret, rejects), true);
+							pushUp(PipeUtils.copy(ret, rejects), true);
 						}
 					}
 				}
 			}
-			else if (!FluidContainerRegistry.isEmptyContainer(this.inventory[0]) || this.editMode != FluidContainerUtils.ContainerEditMode.BOTH && this.editMode != FluidContainerUtils.ContainerEditMode.FILL)
+			else if(FluidContainerRegistry.isEmptyContainer(inventory[0]) && (editMode == ContainerEditMode.BOTH || editMode == ContainerEditMode.FILL))
 			{
-				if (FluidContainerRegistry.isFilledContainer(this.inventory[0]) && (this.editMode == FluidContainerUtils.ContainerEditMode.BOTH || this.editMode == FluidContainerUtils.ContainerEditMode.EMPTY))
+				FluidContainerUtils.handleRegistryItemFill(this, fluidTank, 0, 1);
+			}
+			else if(FluidContainerRegistry.isFilledContainer(inventory[0]) && (editMode == ContainerEditMode.BOTH || editMode == ContainerEditMode.EMPTY))
+			{
+				FluidStack ret = FluidContainerUtils.handleRegistryItemEmpty(this, inventory, fluidTank.getFluid(), getCurrentNeeded(), 0, 1, null);
+				
+				if(ret != null)
 				{
-					FluidStack ret = FluidContainerUtils.handleRegistryItemEmpty(this, this.inventory, this.fluidTank.getFluid(), this.getCurrentNeeded(), 0, 1, null);
-					if (ret != null)
+					fluidTank.setFluid(PipeUtils.copy(ret, Math.min(fluidTank.getCapacity(), ret.amount)));
+					
+					int rejects = Math.max(0, ret.amount - fluidTank.getCapacity());
+					
+					if(rejects > 0)
 					{
-						this.fluidTank.setFluid(PipeUtils.copy(ret, Math.min(this.fluidTank.getCapacity(), ret.amount)));
-						int rejects = Math.max(0, ret.amount - this.fluidTank.getCapacity());
-						if (rejects > 0)
-						{
-							this.pushUp(PipeUtils.copy(ret, rejects), true);
-						}
+						pushUp(PipeUtils.copy(ret, rejects), true);
 					}
 				}
-			}
-			else
-			{
-				FluidContainerUtils.handleRegistryItemFill(this, this.fluidTank, 0, 1);
 			}
 		}
-
 	}
-
+	
 	public int pushUp(FluidStack fluid, boolean doFill)
 	{
 		Coord4D up = Coord4D.get(this).getFromSide(ForgeDirection.UP);
-		if (up.getTileEntity(this.worldObj) instanceof TileEntityFluidTank)
+		
+		if(up.getTileEntity(worldObj) instanceof TileEntityFluidTank)
 		{
-			IFluidHandler handler = (IFluidHandler) up.getTileEntity(this.worldObj);
-			if (handler.canFill(ForgeDirection.DOWN, fluid.getFluid()))
+			IFluidHandler handler = (IFluidHandler)up.getTileEntity(worldObj);
+			
+			if(handler.canFill(ForgeDirection.DOWN, fluid.getFluid()))
 			{
 				return handler.fill(ForgeDirection.DOWN, fluid, doFill);
 			}
 		}
-
+		
 		return 0;
 	}
-
+	
 	@Override
 	public boolean canExtractItem(int slotID, ItemStack itemstack, int side)
 	{
@@ -261,175 +299,187 @@ public class TileEntityFluidTank extends TileEntityContainerBlock
 	@Override
 	public boolean isItemValidForSlot(int slotID, ItemStack itemstack)
 	{
-		if (slotID == 0)
+		if(slotID == 0)
 		{
-			if (itemstack.getItem() instanceof IFluidContainerItem)
-			{
+			if (itemstack.getItem() instanceof IFluidContainerItem) {
 				return true;
-			}
-
-			if (FluidContainerRegistry.isFilledContainer(itemstack))
-			{
+			} else if (FluidContainerRegistry.isFilledContainer(itemstack)) {
 				FluidStack stack = FluidContainerRegistry.getFluidForFilledItem(itemstack);
-				if (this.fluidTank.getFluid() == null || this.fluidTank.getFluid().isFluidEqual(stack))
-				{
-					return this.editMode == FluidContainerUtils.ContainerEditMode.EMPTY || this.editMode == FluidContainerUtils.ContainerEditMode.BOTH;
+
+				if (fluidTank.getFluid() == null || fluidTank.getFluid().isFluidEqual(stack)) {
+					return editMode == ContainerEditMode.EMPTY || editMode == ContainerEditMode.BOTH;
 				}
-			}
-			else if (FluidContainerRegistry.isEmptyContainer(itemstack))
-			{
-				return this.editMode == FluidContainerUtils.ContainerEditMode.FILL || this.editMode == FluidContainerUtils.ContainerEditMode.BOTH;
+			} else if (FluidContainerRegistry.isEmptyContainer(itemstack)) {
+				return editMode == ContainerEditMode.FILL || editMode == ContainerEditMode.BOTH;
 			}
 		}
-
 		return false;
 	}
 
 	@Override
 	public int[] getAccessibleSlotsFromSide(int side)
 	{
-		return side == 0 ? new int[] { 1 } : side == 1 ? new int[] { 0 } : InventoryUtils.EMPTY;
+		if(side == 0)
+		{
+			return new int[] {1};
+		}
+		else if(side == 1)
+		{
+			return new int[] {0};
+		}
+		
+		return InventoryUtils.EMPTY;
 	}
 
 	@Override
 	public void writeToNBT(NBTTagCompound nbtTags)
 	{
 		super.writeToNBT(nbtTags);
-		nbtTags.setInteger("tier", this.tier.ordinal());
-		nbtTags.setBoolean("isActive", this.isActive);
-		nbtTags.setInteger("editMode", this.editMode.ordinal());
-		if (this.fluidTank.getFluid() != null)
+
+		nbtTags.setInteger("tier", tier.ordinal());
+		nbtTags.setBoolean("isActive", isActive);
+		nbtTags.setInteger("editMode", editMode.ordinal());
+		
+		if(fluidTank.getFluid() != null)
 		{
-			nbtTags.setTag("fluidTank", this.fluidTank.writeToNBT(new NBTTagCompound()));
+			nbtTags.setTag("fluidTank", fluidTank.writeToNBT(new NBTTagCompound()));
 		}
-
 	}
-
+	
 	@Override
 	public void readFromNBT(NBTTagCompound nbtTags)
 	{
 		super.readFromNBT(nbtTags);
-		this.tier = Tier.FluidTankTier.values()[nbtTags.getInteger("tier")];
-		this.clientActive = this.isActive = nbtTags.getBoolean("isActive");
-		this.editMode = FluidContainerUtils.ContainerEditMode.values()[nbtTags.getInteger("editMode")];
-		if (nbtTags.hasKey("fluidTank"))
+
+		tier = FluidTankTier.values()[nbtTags.getInteger("tier")];
+		clientActive = isActive = nbtTags.getBoolean("isActive");
+		editMode = ContainerEditMode.values()[nbtTags.getInteger("editMode")];
+		
+		if(nbtTags.hasKey("fluidTank"))
 		{
-			this.fluidTank.setCapacity(this.tier.storage);
-			this.fluidTank.readFromNBT(nbtTags.getCompoundTag("fluidTank"));
+			fluidTank.setCapacity(tier.storage);
+			fluidTank.readFromNBT(nbtTags.getCompoundTag("fluidTank"));
 		}
-
 	}
-
+	
 	@Override
 	public void handlePacketData(ByteBuf dataStream)
 	{
 		super.handlePacketData(dataStream);
-		if (this.worldObj.isRemote)
+
+		if(worldObj.isRemote)
 		{
-			this.tier = Tier.FluidTankTier.values()[dataStream.readInt()];
-			this.fluidTank.setCapacity(this.tier.storage);
-			this.clientActive = dataStream.readBoolean();
-			this.valve = dataStream.readInt();
-			this.editMode = FluidContainerUtils.ContainerEditMode.values()[dataStream.readInt()];
-			if (this.valve > 0)
+			tier = FluidTankTier.values()[dataStream.readInt()];
+			fluidTank.setCapacity(tier.storage);
+			
+			clientActive = dataStream.readBoolean();
+			valve = dataStream.readInt();
+			editMode = ContainerEditMode.values()[dataStream.readInt()];
+			
+			if(valve > 0)
 			{
-				this.valveFluid = FluidRegistry.getFluid(dataStream.readInt());
+				valveFluid = FluidRegistry.getFluid(dataStream.readInt());
 			}
-			else
-			{
-				this.valveFluid = null;
+			else {
+				valveFluid = null;
 			}
-
-			if (dataStream.readInt() == 1)
+			
+			if(dataStream.readInt() == 1)
 			{
-				this.fluidTank.setFluid(new FluidStack(FluidRegistry.getFluid(dataStream.readInt()), dataStream.readInt()));
+				fluidTank.setFluid(new FluidStack(FluidRegistry.getFluid(dataStream.readInt()), dataStream.readInt()));
 			}
-			else
-			{
-				this.fluidTank.setFluid(null);
+			else {
+				fluidTank.setFluid(null);
 			}
-
-			if (this.updateDelay == 0 && this.clientActive != this.isActive)
+			
+			if(updateDelay == 0 && clientActive != isActive)
 			{
-				this.updateDelay = MekanismConfig.general.UPDATE_DELAY;
-				this.isActive = this.clientActive;
-				MekanismUtils.updateBlock(this.worldObj, this.xCoord, this.yCoord, this.zCoord);
+				updateDelay = general.UPDATE_DELAY;
+				isActive = clientActive;
+				MekanismUtils.updateBlock(worldObj, xCoord, yCoord, zCoord);
 			}
 		}
-
 	}
-
+	
 	public int getRedstoneLevel()
 	{
-		double fractionFull = (double) ((float) this.fluidTank.getFluidAmount() / (float) this.fluidTank.getCapacity());
-		return MathHelper.floor_float((float) (fractionFull * 14.0D)) + (fractionFull > 0.0D ? 1 : 0);
+        double fractionFull = (float)fluidTank.getFluidAmount()/(float)fluidTank.getCapacity();
+        return MathHelper.floor_float((float)(fractionFull * 14.0F)) + (fractionFull > 0 ? 1 : 0);
 	}
-
+	
 	public int getCurrentNeeded()
 	{
-		int needed = this.fluidTank.getCapacity() - this.fluidTank.getFluidAmount();
+		int needed = fluidTank.getCapacity()-fluidTank.getFluidAmount();
+		
 		Coord4D top = Coord4D.get(this).getFromSide(ForgeDirection.UP);
-		TileEntity topTile = top.getTileEntity(this.worldObj);
-		if (topTile instanceof TileEntityFluidTank)
+		TileEntity topTile = top.getTileEntity(worldObj);
+		
+		if(topTile instanceof TileEntityFluidTank)
 		{
-			TileEntityFluidTank topTank = (TileEntityFluidTank) topTile;
-			if (this.fluidTank.getFluid() != null && topTank.fluidTank.getFluid() != null && this.fluidTank.getFluid().getFluid() != topTank.fluidTank.getFluid().getFluid())
+			TileEntityFluidTank topTank = (TileEntityFluidTank)topTile;
+			
+			if(fluidTank.getFluid() != null && topTank.fluidTank.getFluid() != null)
 			{
-				return needed;
+				if(fluidTank.getFluid().getFluid() != topTank.fluidTank.getFluid().getFluid())
+				{
+					return needed;
+				}
 			}
-
+			
 			needed += topTank.getCurrentNeeded();
 		}
-
+		
 		return needed;
 	}
-
+	
 	@Override
 	public ArrayList getNetworkedData(ArrayList data)
 	{
 		super.getNetworkedData(data);
-		data.add(this.tier.ordinal());
-		data.add(this.isActive);
-		data.add(this.valve);
-		data.add(this.editMode.ordinal());
-		if (this.valve > 0)
-		{
-			data.add(this.valveFluid.getID());
-		}
 
-		if (this.fluidTank.getFluid() != null)
+		data.add(tier.ordinal());
+		data.add(isActive);
+		data.add(valve);
+		data.add(editMode.ordinal());
+		
+		if(valve > 0)
+		{
+			data.add(valveFluid.getID());
+		}
+		
+		if(fluidTank.getFluid() != null)
 		{
 			data.add(1);
-			data.add(this.fluidTank.getFluid().getFluidID());
-			data.add(this.fluidTank.getFluid().amount);
+			data.add(fluidTank.getFluid().getFluidID());
+			data.add(fluidTank.getFluid().amount);
 		}
-		else
-		{
+		else {
 			data.add(0);
 		}
-
+		
 		return data;
 	}
-
+	
 	@Override
 	public void setActive(boolean active)
 	{
-		this.isActive = active;
-		if (this.clientActive != active && this.updateDelay == 0)
-		{
-			Mekanism.packetHandler.sendToReceivers(new PacketTileEntity.TileEntityMessage(Coord4D.get(this), this.getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
-			this.updateDelay = 10;
-			this.clientActive = active;
-		}
+		isActive = active;
 
+		if(clientActive != active && updateDelay == 0)
+		{
+			Mekanism.packetHandler.sendToReceivers(new TileEntityMessage(Coord4D.get(this), getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
+
+			updateDelay = 10;
+			clientActive = active;
+		}
 	}
 
 	@Override
 	public boolean getActive()
 	{
-		return this.isActive;
+		return isActive;
 	}
-
+	
 	@Override
 	public boolean renderUpdate()
 	{
@@ -441,16 +491,16 @@ public class TileEntityFluidTank extends TileEntityContainerBlock
 	{
 		return true;
 	}
-
+	
 	@Override
 	public boolean onSneakRightClick(EntityPlayer player, int side)
 	{
-		if (!this.worldObj.isRemote)
+		if(!worldObj.isRemote)
 		{
-			this.setActive(!this.getActive());
-			this.worldObj.playSoundEffect((double) this.xCoord, (double) this.yCoord, (double) this.zCoord, "random.click", 0.3F, 1.0F);
+			setActive(!getActive());
+			worldObj.playSoundEffect(xCoord, yCoord, zCoord, "random.click", 0.3F, 1);
 		}
-
+		
 		return true;
 	}
 
@@ -461,84 +511,107 @@ public class TileEntityFluidTank extends TileEntityContainerBlock
 	}
 
 	@Override
-	public int fill(ForgeDirection from, FluidStack resource, boolean doFill)
+	public int fill(ForgeDirection from, FluidStack resource, boolean doFill) 
 	{
-		if (resource != null && this.canFill(from, resource.getFluid()))
+		if(resource != null && canFill(from, resource.getFluid()))
 		{
-			int filled = this.fluidTank.fill(resource, doFill);
-			if (filled < resource.amount && !this.isActive)
+			int filled = fluidTank.fill(resource, doFill);
+			
+			if(filled < resource.amount && !isActive)
 			{
-				filled += this.pushUp(PipeUtils.copy(resource, resource.amount - filled), doFill);
+				filled += pushUp(PipeUtils.copy(resource, resource.amount-filled), doFill);
 			}
-
-			if (filled > 0 && from == ForgeDirection.UP)
+			
+			if(filled > 0 && from == ForgeDirection.UP)
 			{
-				if (this.valve == 0)
+				if(valve == 0)
 				{
-					this.needsPacket = true;
+					needsPacket = true;
 				}
-
-				this.valve = 20;
-				this.valveFluid = resource.getFluid();
+				
+				valve = 20;
+				valveFluid = resource.getFluid();
 			}
-
+			
 			return filled;
 		}
-		else
+		
+		return 0;
+	}
+
+	@Override
+	public FluidStack drain(ForgeDirection from, FluidStack resource, boolean doDrain) 
+	{
+		if(resource != null && canDrain(from, resource.getFluid()))
 		{
-			return 0;
+			return fluidTank.drain(resource.amount, doDrain);
 		}
+		
+		return null;
 	}
 
 	@Override
-	public FluidStack drain(ForgeDirection from, FluidStack resource, boolean doDrain)
+	public FluidStack drain(ForgeDirection from, int maxDrain, boolean doDrain) 
 	{
-		return resource != null && this.canDrain(from, resource.getFluid()) ? this.fluidTank.drain(resource.amount, doDrain) : null;
-	}
-
-	@Override
-	public FluidStack drain(ForgeDirection from, int maxDrain, boolean doDrain)
-	{
-		return this.canDrain(from, null) ? this.fluidTank.drain(maxDrain, doDrain) : null;
-	}
-
-	@Override
-	public boolean canFill(ForgeDirection from, Fluid fluid)
-	{
-		if (from == ForgeDirection.DOWN)
+		if(canDrain(from, null))
 		{
-			TileEntity tile = Coord4D.get(this).getFromSide(ForgeDirection.DOWN).getTileEntity(this.worldObj);
-			if (this.isActive && !(tile instanceof TileEntityFluidTank))
+			return fluidTank.drain(maxDrain, doDrain);
+		}
+		
+		return null;
+	}
+
+	@Override
+	public boolean canFill(ForgeDirection from, Fluid fluid) 
+	{
+		if(from == ForgeDirection.DOWN)
+		{
+			TileEntity tile = Coord4D.get(this).getFromSide(ForgeDirection.DOWN).getTileEntity(worldObj);
+			
+			if(isActive && !(tile instanceof TileEntityFluidTank))
 			{
 				return false;
 			}
 		}
-
-		return this.fluidTank.getFluid() == null || this.fluidTank.getFluid().getFluid() == fluid;
+		
+		return fluidTank.getFluid() == null || fluidTank.getFluid().getFluid() == fluid;
 	}
 
 	@Override
 	public boolean canDrain(ForgeDirection from, Fluid fluid)
 	{
-		return this.fluidTank != null && (fluid == null || this.fluidTank.getFluid() != null && this.fluidTank.getFluid().getFluid() == fluid) && (!this.isActive || from != ForgeDirection.DOWN);
+		if(fluidTank != null)
+		{
+			if(fluid == null || fluidTank.getFluid() != null && fluidTank.getFluid().getFluid() == fluid)
+			{
+				if(isActive)
+				{
+					return from != ForgeDirection.DOWN;
+				}
+				
+				return true;
+			}
+		}
+		
+		return false;
 	}
 
 	@Override
-	public FluidTankInfo[] getTankInfo(ForgeDirection from)
+	public FluidTankInfo[] getTankInfo(ForgeDirection from) 
 	{
-		return new FluidTankInfo[] { this.fluidTank.getInfo() };
+		return new FluidTankInfo[] {fluidTank.getInfo()};
 	}
-
+	
 	@Override
 	public void setFluidStack(FluidStack fluidStack, Object... data)
 	{
-		this.fluidTank.setFluid(fluidStack);
+		fluidTank.setFluid(fluidStack);
 	}
 
 	@Override
 	public FluidStack getFluidStack(Object... data)
 	{
-		return this.fluidTank.getFluid();
+		return fluidTank.getFluid();
 	}
 
 	@Override
@@ -548,26 +621,41 @@ public class TileEntityFluidTank extends TileEntityContainerBlock
 	}
 
 	@Override
-	public FluidContainerUtils.ContainerEditMode getContainerEditMode()
+	public ContainerEditMode getContainerEditMode() 
 	{
-		return this.editMode;
+		return editMode;
 	}
 
 	@Override
-	public void setContainerEditMode(FluidContainerUtils.ContainerEditMode mode)
+	public void setContainerEditMode(ContainerEditMode mode) 
 	{
-		this.editMode = mode;
+		editMode = mode;
 	}
-
+	
 	@Override
-	public Object[] getTanks()
+	public Object[] getTanks() 
 	{
-		return new Object[] { this.fluidTank };
+		return new Object[] {fluidTank};
 	}
-
+	
 	@Override
 	public TileComponentSecurity getSecurity()
 	{
-		return this.securityComponent;
+		return securityComponent;
+	}
+	@Override
+	public int getInventoryStackLimit()
+	{
+		return 1;
+	}
+	@Override
+	public void setInventorySlotContents(int slotID, ItemStack itemstack)
+	{
+		inventory[slotID] = itemstack;
+
+		if(itemstack != null && itemstack.stackSize > getInventoryStackLimit())
+		{
+			itemstack.stackSize = getInventoryStackLimit();
+		}
 	}
 }

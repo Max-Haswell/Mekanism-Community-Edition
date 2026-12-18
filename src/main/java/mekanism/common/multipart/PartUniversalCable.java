@@ -1,14 +1,10 @@
 package mekanism.common.multipart;
 
-import codechicken.lib.data.MCDataInput;
-import codechicken.lib.data.MCDataOutput;
-import codechicken.lib.vec.Vector3;
-import cofh.api.energy.IEnergyHandler;
-import cofh.api.energy.IEnergyProvider;
-import cpw.mods.fml.relauncher.Side;
-import cpw.mods.fml.relauncher.SideOnly;
 import ic2.api.energy.tile.IEnergySource;
-import mekanism.api.MekanismConfig.client;
+
+import java.util.Collection;
+
+import mekanism.api.MekanismConfig.mekce_client;
 import mekanism.api.MekanismConfig.general;
 import mekanism.api.energy.EnergyStack;
 import mekanism.api.energy.ICableOutputter;
@@ -28,85 +24,101 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraftforge.common.util.ForgeDirection;
+import codechicken.lib.data.MCDataInput;
+import codechicken.lib.data.MCDataOutput;
+import codechicken.lib.vec.Vector3;
+import cofh.api.energy.IEnergyHandler;
+import cofh.api.energy.IEnergyProvider;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 
-import java.util.Collection;
-import java.util.List;
-
-public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, EnergyNetwork>
-		implements IStrictEnergyAcceptor, IEnergyHandler
+public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, EnergyNetwork> implements IStrictEnergyAcceptor, IEnergyHandler
 {
 	public Tier.CableTier tier;
 
 	public static TransmitterIcons cableIcons = new TransmitterIcons(4, 8);
 
-	public double currentPower = 0;
+	private boolean shareSavePending = false;
 	public double lastWrite = 0;
 
 	public EnergyStack buffer = new EnergyStack(0);
 
 	public PartUniversalCable(Tier.CableTier cableTier)
 	{
-		this.tier = cableTier;
+		super();
+		tier = cableTier;
 	}
 
 	@Override
 	public void update()
 	{
-		if (this.world().isRemote)
+		if(!world().isRemote)
 		{
-			double targetPower = this.getTransmitter().hasTransmitterNetwork() ? this.getTransmitter().getTransmitterNetwork().clientEnergyScale : 0;
-			if (Math.abs(this.currentPower - targetPower) > 0.01)
-				this.currentPower = (9 * this.currentPower + targetPower) / 10;
-		}
-		else
-		{
-			this.updateShare();
+			boolean hasPullConnection = false;
 
-			List<ForgeDirection> sides = this.getConnections(ConnectionType.PULL);
-
-			if (!sides.isEmpty())
+			for(ForgeDirection side : ForgeDirection.VALID_DIRECTIONS)
 			{
-				TileEntity[] connectedOutputters = CableUtils.getConnectedOutputters(this.tile());
-				double canDraw = this.tier.cableCapacity / 10F;
-
-				for (ForgeDirection side : sides)
+				if(getConnectionType(side) == ConnectionType.PULL)
 				{
-					if (connectedOutputters[side.ordinal()] != null)
+					hasPullConnection = true;
+					break;
+				}
+			}
+
+			if(hasPullConnection)
+			{
+				TileEntity[] connectedOutputters = CableUtils.getConnectedOutputters(tile());
+				double canDraw = tier.cableCapacity/10F;
+
+				for(ForgeDirection side : ForgeDirection.VALID_DIRECTIONS)
+				{
+					if(getConnectionType(side) != ConnectionType.PULL)
+					{
+						continue;
+					}
+
+					if(connectedOutputters[side.ordinal()] != null)
 					{
 						TileEntity outputter = connectedOutputters[side.ordinal()];
 
-						if (outputter instanceof ICableOutputter && outputter instanceof IStrictEnergyStorage)
+						if(outputter instanceof ICableOutputter && outputter instanceof IStrictEnergyStorage)
 						{
-							if (((ICableOutputter) outputter).canOutputTo(side.getOpposite()))
+							if(((ICableOutputter)outputter).canOutputTo(side.getOpposite()))
 							{
-								double received = Math.min(((IStrictEnergyStorage) outputter).getEnergy(), canDraw);
+								double received = Math.min(((IStrictEnergyStorage)outputter).getEnergy(), canDraw);
 								double toDraw = received;
 
-								if (received > 0)
-									toDraw -= this.takeEnergy(received, true);
-
-								((IStrictEnergyStorage) outputter).setEnergy(((IStrictEnergyStorage) outputter).getEnergy() - toDraw);
+								if(received > 0)
+								{
+									toDraw -= takeEnergy(received, true);
+								}
+								
+								((IStrictEnergyStorage)outputter).setEnergy(((IStrictEnergyStorage)outputter).getEnergy() - toDraw);
+							}
+						} 
+						else if(MekanismUtils.useRF() && outputter instanceof IEnergyProvider)
+						{
+							int request = Math.min(getRFSpace(), (int)(canDraw / general.FROM_TE));
+							if(request > 0)
+							{
+								int drawn = ((IEnergyProvider)outputter).extractEnergy(side.getOpposite(), request, false);
+								if(drawn > 0)
+								{
+									takeEnergy(Math.min(drawn, request) * general.FROM_TE, true);
+								}
 							}
 						}
-						else if (MekanismUtils.useRF() && outputter instanceof IEnergyProvider)
+						else if(MekanismUtils.useIC2() && CableUtils.getIC2Tile(outputter) instanceof IEnergySource)
 						{
-							double received = ((IEnergyProvider) outputter).extractEnergy(side.getOpposite(), (int) (canDraw * general.TO_TE), true) * general.FROM_TE;
+							double received = Math.min(((IEnergySource)CableUtils.getIC2Tile(outputter)).getOfferedEnergy() * general.FROM_IC2, canDraw);
 							double toDraw = received;
 
-							if (received > 0)
-								toDraw -= this.takeEnergy(received, true);
+							if(received > 0)
+							{
+								toDraw -= takeEnergy(received, true);
+							}
 
-							((IEnergyProvider) outputter).extractEnergy(side.getOpposite(), (int) (toDraw * general.TO_TE), false);
-						}
-						else if (MekanismUtils.useIC2() && outputter instanceof IEnergySource)
-						{
-							double received = Math.min(((IEnergySource) outputter).getOfferedEnergy() * general.FROM_IC2, canDraw);
-							double toDraw = received;
-
-							if (received > 0)
-								toDraw -= this.takeEnergy(received, true);
-
-							((IEnergySource) outputter).drawEnergy(toDraw * general.TO_IC2);
+							((IEnergySource)CableUtils.getIC2Tile(outputter)).drawEnergy(toDraw * general.TO_IC2);
 						}
 					}
 				}
@@ -116,32 +128,44 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 		super.update();
 	}
 
-	@Override
-	public void updateShare()
-	{
-		if (this.getTransmitter().hasTransmitterNetwork() && this.getTransmitter().getTransmitterNetworkSize() > 0)
-		{
-			double last = this.getSaveShare();
+    @Override
+    public void updateShare()
+    {
+		double last = getSaveShare();
 
-			if (last != this.lastWrite)
-			{
-				this.lastWrite = last;
-				MekanismUtils.saveChunk(this.tile());
-			}
+		if(last != lastWrite)
+		{
+			lastWrite = last;
+			shareSavePending = true;
 		}
+    }
+
+	public boolean flushShareSave()
+	{
+		if(shareSavePending)
+		{
+			shareSavePending = false;
+			return true;
+		}
+
+		return false;
 	}
 
 	private double getSaveShare()
 	{
-		if (this.getTransmitter().hasTransmitterNetwork())
-			return EnergyNetwork.round(this.getTransmitter().getTransmitterNetwork().buffer.amount * (1F / this.getTransmitter().getTransmitterNetwork().transmitters.size()));
-		return this.buffer.amount;
+		if(!unloaded && getTransmitter().hasTransmitterNetwork() && getTransmitter().getTransmitterNetworkSize() > 0)
+		{
+			return getTransmitter().getTransmitterNetwork().getSaveShare(getCapacity());
+		}
+		else {
+			return buffer.amount;
+		}
 	}
 
 	@Override
 	public TransmitterType getTransmitterType()
 	{
-		return this.tier.type;
+		return tier.type;
 	}
 
 	@Override
@@ -149,49 +173,52 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 	{
 		super.load(nbtTags);
 
-		this.buffer.amount = nbtTags.getDouble("cacheEnergy");
-		if (this.buffer.amount < 0)
-			this.buffer.amount = 0;
-		this.tier = Tier.CableTier.values()[nbtTags.getInteger("tier")];
+		buffer.amount = nbtTags.getDouble("cacheEnergy");
+		if(buffer.amount < 0) buffer.amount = 0;
+		lastWrite = buffer.amount;
+		tier = Tier.CableTier.values()[nbtTags.getInteger("tier")];
 	}
 
 	@Override
 	public void save(NBTTagCompound nbtTags)
 	{
 		super.save(nbtTags);
-
-		nbtTags.setDouble("cacheEnergy", this.lastWrite);
-		nbtTags.setInteger("tier", this.tier.ordinal());
+		
+		lastWrite = getSaveShare();
+		nbtTags.setDouble("cacheEnergy", lastWrite);
+		nbtTags.setInteger("tier", tier.ordinal());
 	}
 
 	@Override
 	public String getType()
 	{
-		return "mekanism:universal_cable_" + this.tier.name().toLowerCase();
+		return "mekanism:universal_cable_" + tier.name().toLowerCase();
 	}
 
 	public static void registerIcons(IIconRegister register)
 	{
-		cableIcons.registerCenterIcons(register, new String[] { "UniversalCableBasic", "UniversalCableAdvanced", "UniversalCableElite", "UniversalCableUltimate" });
-		cableIcons.registerSideIcons(register, new String[] { "UniversalCableVerticalBasic", "UniversalCableVerticalAdvanced", "UniversalCableVerticalElite", "UniversalCableVerticalUltimate", "UniversalCableHorizontalBasic", "UniversalCableHorizontalAdvanced", "UniversalCableHorizontalElite", "UniversalCableHorizontalUltimate" });
+        cableIcons.registerCenterIcons(register, new String[]{"UniversalCableBasic", "UniversalCableAdvanced",
+            "UniversalCableElite", "UniversalCableUltimate"});
+        cableIcons.registerSideIcons(register, new String[]{"UniversalCableVerticalBasic", "UniversalCableVerticalAdvanced", "UniversalCableVerticalElite", "UniversalCableVerticalUltimate",
+            "UniversalCableHorizontalBasic", "UniversalCableHorizontalAdvanced", "UniversalCableHorizontalElite", "UniversalCableHorizontalUltimate"});
 	}
 
 	@Override
 	public IIcon getCenterIcon(boolean opaque)
 	{
-		return cableIcons.getCenterIcon(this.tier.ordinal());
+		return cableIcons.getCenterIcon(tier.ordinal(), mekce_client.opaqueTransmitters || mekce_client.opaqueUniversalCable);
 	}
 
 	@Override
 	public IIcon getSideIcon(boolean opaque)
 	{
-		return cableIcons.getSideIcon(this.tier.ordinal());
+		return cableIcons.getSideIcon(tier.ordinal(), mekce_client.opaqueTransmitters || mekce_client.opaqueUniversalCable);
 	}
 
 	@Override
 	public IIcon getSideIconRotated(boolean opaque)
 	{
-		return cableIcons.getSideIcon(4 + this.tier.ordinal());
+		return cableIcons.getSideIcon(4+tier.ordinal(), mekce_client.opaqueTransmitters || mekce_client.opaqueUniversalCable);
 	}
 
 	@Override
@@ -209,15 +236,23 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 	@Override
 	public boolean isValidAcceptor(TileEntity acceptor, ForgeDirection side)
 	{
-		return CableUtils.isValidAcceptorOnSide(this.tile(), acceptor, side);
+		return CableUtils.isValidAcceptorOnSide(tile(), acceptor, side);
 	}
 
 	@Override
 	@SideOnly(Side.CLIENT)
 	public void renderDynamic(Vector3 pos, float frame, int pass)
 	{
-		if (pass == 0 && !client.opaqueTransmitters)
+		if(pass == 0 && !mekce_client.opaqueTransmitters && !mekce_client.opaqueUniversalCable && RenderPartTransmitter.getInstance().shouldRenderDynamicContents(this))
+		{
 			RenderPartTransmitter.getInstance().renderContents(this, pos);
+		}
+	}
+
+	@SideOnly(Side.CLIENT)
+	public double getCurrentPower()
+	{
+		return getTransmitter().hasTransmitterNetwork() ? getTransmitter().getTransmitterNetwork().currentPower : 0;
 	}
 
 	@Override
@@ -229,37 +264,57 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 	@Override
 	public void onChunkUnload()
 	{
-		this.takeShare();
+		if(!world().isRemote)
+		{
+			updateShare();
+		}
 		super.onChunkUnload();
+		if(!world().isRemote && flushShareSave())
+		{
+			MekanismUtils.saveChunk(tile());
+		}
 	}
 
 	@Override
 	public Object getBuffer()
 	{
-		return this.buffer;
+		return buffer;
 	}
 
 	@Override
 	public void takeShare()
 	{
-		if (this.getTransmitter().hasTransmitterNetwork())
+		if(getTransmitter().hasTransmitterNetwork() && getTransmitter().getTransmitterNetwork().transmitters.contains(getTransmitter()))
 		{
-			this.getTransmitter().getTransmitterNetwork().buffer.amount -= this.lastWrite;
-			this.buffer.amount = this.lastWrite;
+			EnergyStack networkBuffer = getTransmitter().getTransmitterNetwork().buffer;
+			buffer.amount = Math.min(lastWrite, networkBuffer.amount);
+			networkBuffer.amount -= buffer.amount;
 		}
 	}
 
 	@Override
 	public int receiveEnergy(ForgeDirection from, int maxReceive, boolean simulate)
 	{
-		// TODO gamerforEA code start
-		if (maxReceive <= 0)
+		if(maxReceive <= 0 || !canReceiveEnergy(from))
+		{
 			return 0;
-		// TODO gamerforEA code end
+		}
+		int accepted = Math.min(maxReceive, getRFSpace());
+		if(accepted > 0 && !simulate)
+		{
+			takeEnergy(accepted * general.FROM_TE, true);
+		}
+		return accepted;
+	}
 
-		if (this.canReceiveEnergy(from))
-			return maxReceive - (int) Math.round(this.takeEnergy(maxReceive * general.FROM_TE, !simulate) * general.TO_TE);
-		return 0;
+	private int getRFSpace()
+	{
+		if(!(general.FROM_TE > 0))
+		{
+			return 0;
+		}
+		double space = getTransmitter().hasTransmitterNetwork() ? getTransmitter().getTransmitterNetwork().getEnergyNeeded() : getCapacity() - buffer.amount;
+		return (int)(Math.max(0, space) / general.FROM_TE);
 	}
 
 	@Override
@@ -271,35 +326,37 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 	@Override
 	public boolean canConnectEnergy(ForgeDirection from)
 	{
-		return this.canConnect(from);
+		return canConnect(from);
 	}
 
 	@Override
 	public int getEnergyStored(ForgeDirection from)
 	{
-		return (int) Math.round(this.getEnergy() * general.TO_TE);
+		return (int)Math.round(Math.min(Integer.MAX_VALUE, getEnergy() * general.TO_TE));
 	}
 
 	@Override
 	public int getMaxEnergyStored(ForgeDirection from)
 	{
-		return (int) Math.round(this.getMaxEnergy() * general.TO_TE);
+		return (int)Math.round(Math.min(Integer.MAX_VALUE, getMaxEnergy() * general.TO_TE));
 	}
 
 	@Override
 	public int getCapacity()
 	{
-		return this.tier.cableCapacity;
+		return tier.cableCapacity;
 	}
 
 	@Override
 	public double transferEnergyToAcceptor(ForgeDirection side, double amount)
 	{
-		if (!this.canReceiveEnergy(side))
+		if(!canReceiveEnergy(side))
+		{
 			return 0;
+		}
 
-		double toUse = Math.min(this.getMaxEnergy() - this.getEnergy(), amount);
-		this.setEnergy(this.getEnergy() + toUse);
+		double toUse = Math.min(Math.max(0, getMaxEnergy() - getEnergy()), amount);
+		setEnergy(getEnergy() + toUse);
 
 		return toUse;
 	}
@@ -307,102 +364,126 @@ public class PartUniversalCable extends PartTransmitter<EnergyAcceptorWrapper, E
 	@Override
 	public boolean canReceiveEnergy(ForgeDirection side)
 	{
-		return this.getConnectionType(side) == ConnectionType.NORMAL;
+		return getConnectionType(side) == ConnectionType.NORMAL;
 	}
 
 	@Override
 	public double getMaxEnergy()
 	{
-		if (this.getTransmitter().hasTransmitterNetwork())
-			return this.getTransmitter().getTransmitterNetwork().getCapacity();
-		return this.getCapacity();
+		if(getTransmitter().hasTransmitterNetwork())
+		{
+			return getTransmitter().getTransmitterNetwork().getCapacityAsDouble();
+		} 
+		else {
+			return getCapacity();
+		}
 	}
 
 	@Override
 	public double getEnergy()
 	{
-		if (this.getTransmitter().hasTransmitterNetwork())
-			return this.getTransmitter().getTransmitterNetwork().buffer.amount;
-		return this.buffer.amount;
+		if(getTransmitter().hasTransmitterNetwork())
+		{
+			return getTransmitter().getTransmitterNetwork().buffer.amount;
+		} 
+		else {
+			return buffer.amount;
+		}
 	}
 
 	@Override
 	public void setEnergy(double energy)
 	{
 		// TODO gamerforEA code start
-		if (energy < 0)
+		if(energy < 0)
+		{
 			energy = 0;
+		}
 		// TODO gamerforEA code end
 
-		if (this.getTransmitter().hasTransmitterNetwork())
-			this.getTransmitter().getTransmitterNetwork().buffer.amount = energy;
-		else
-			this.buffer.amount = energy;
+		if(getTransmitter().hasTransmitterNetwork())
+		{
+			getTransmitter().getTransmitterNetwork().buffer.amount = energy;
+		} 
+		else {
+			buffer.amount = energy;
+		}
 	}
 
 	public double takeEnergy(double energy, boolean doEmit)
 	{
 		// TODO gamerforEA code start
-		if (energy <= 0)
+		if(energy <= 0)
+		{
 			return 0;
+		}
 		// TODO gamerforEA code end
 
-		if (this.getTransmitter().hasTransmitterNetwork())
-			return this.getTransmitter().getTransmitterNetwork().emit(energy, doEmit);
+		if(getTransmitter().hasTransmitterNetwork())
+		{
+			return getTransmitter().getTransmitterNetwork().emit(energy, doEmit);
+		}
+		else {
+			double used = Math.min(getCapacity() - buffer.amount, energy);
 
-		double used = Math.min(this.getCapacity() - this.buffer.amount, energy);
+			// TODO gamerforEA code start
+			if(used <= 0)
+			{
+				return 0;
+			}
+			// TODO gamerforEA code end
 
-		// TODO gamerforEA code start
-		if (used <= 0)
-			return 0;
-		// TODO gamerforEA code end
-
-		if (doEmit)
-			this.buffer.amount += used;
-
-		return energy - used;
+			if(doEmit)
+			{
+				buffer.amount += used;
+			}
+			
+			return energy - used;
+		}
 	}
 
 	@Override
 	public EnergyAcceptorWrapper getCachedAcceptor(ForgeDirection side)
 	{
-		ConnectionType type = this.connectionTypes[side.ordinal()];
+		ConnectionType type = connectionTypes[side.ordinal()];
 
-		if (type == ConnectionType.PULL || type == ConnectionType.NONE)
+		if(type == ConnectionType.PULL || type == ConnectionType.NONE)
+		{
 			return null;
+		}
 
-		return connectionMapContainsSide(this.currentAcceptorConnections, side) ? EnergyAcceptorWrapper.get(this.cachedAcceptors[side.ordinal()]) : null;
+		return connectionMapContainsSide(currentAcceptorConnections, side) ? EnergyAcceptorWrapper.get(cachedAcceptors[side.ordinal()]) : null;
 	}
 
 	@Override
 	public boolean upgrade(int tierOrdinal)
 	{
-		if (this.tier.ordinal() < BaseTier.ULTIMATE.ordinal() && tierOrdinal == this.tier.ordinal() + 1)
+		if(tier.ordinal() < BaseTier.ULTIMATE.ordinal() && tierOrdinal == tier.ordinal()+1)
 		{
-			this.tier = CableTier.values()[this.tier.ordinal() + 1];
-
-			this.markDirtyTransmitters();
-			this.sendDesc = true;
-
+			tier = CableTier.values()[tier.ordinal()+1];
+			
+			markDirtyTransmitters();
+			sendDesc = true;
+			
 			return true;
 		}
-
+		
 		return false;
 	}
-
+	
 	@Override
 	public void readDesc(MCDataInput packet)
 	{
-		this.tier = CableTier.values()[packet.readInt()];
-
+		tier = CableTier.values()[packet.readInt()];
+		
 		super.readDesc(packet);
 	}
 
 	@Override
 	public void writeDesc(MCDataOutput packet)
 	{
-		packet.writeInt(this.tier.ordinal());
-
+		packet.writeInt(tier.ordinal());
+		
 		super.writeDesc(packet);
 	}
 }

@@ -1,7 +1,11 @@
 package mekanism.common.tile;
 
 import com.gamerforea.mekanism.EventConfig;
+
 import io.netty.buffer.ByteBuf;
+
+import java.util.ArrayList;
+
 import mekanism.api.EnumColor;
 import mekanism.api.IConfigCardAccess;
 import mekanism.api.MekanismConfig.usage;
@@ -24,461 +28,631 @@ import mekanism.common.tile.component.TileComponentUpgrade;
 import mekanism.common.util.ChargeUtils;
 import mekanism.common.util.InventoryUtils;
 import mekanism.common.util.MekanismUtils;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 
-import java.util.ArrayList;
-
-public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock
-		implements ISideConfiguration, IUpgradeTile, IRedstoneControl, IConfigCardAccess, ISecurityTile
+public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock implements ISideConfiguration, IUpgradeTile, IRedstoneControl, IConfigCardAccess, ISecurityTile
 {
-	public InventoryCrafting dummyInv = MekanismUtils.getDummyCraftingInv();
+	private static final int FIRST_INPUT = 3;
+	private static final int LAST_INPUT = 20;
 
+	public InventoryCrafting dummyInv = MekanismUtils.getDummyCraftingInv();
+	
 	public double BASE_ENERGY_PER_TICK = usage.metallurgicInfuserUsage;
 
-	public double energyPerTick = this.BASE_ENERGY_PER_TICK;
+	public double energyPerTick = BASE_ENERGY_PER_TICK;
 
 	public int BASE_TICKS_REQUIRED = 40;
 
-	public int ticksRequired = this.BASE_TICKS_REQUIRED;
-
+	public int ticksRequired = BASE_TICKS_REQUIRED;
+	
 	public int operatingTicks;
-
+	
 	public boolean autoMode = false;
-
+	public boolean stockControl;
+	private boolean needsOrganize = true;
+	
 	public boolean isRecipe = false;
-
+	
 	public int pulseOperations;
-
+	
 	public RecipeFormula formula;
-
+	
 	public RedstoneControl controlType = RedstoneControl.DISABLED;
-
+	
 	public TileComponentUpgrade upgradeComponent;
 	public TileComponentEjector ejectorComponent;
 	public TileComponentConfig configComponent;
 	public TileComponentSecurity securityComponent;
-
+	
 	public ItemStack lastFormulaStack;
 	public boolean needsFormulaUpdate = false;
-
+	
 	public TileEntityFormulaicAssemblicator()
 	{
 		super("FormulaicAssemblicator", MachineType.FORMULAIC_ASSEMBLICATOR.baseEnergy);
-
-		this.configComponent = new TileComponentConfig(this, TransmissionType.ITEM, TransmissionType.ENERGY);
-
-		this.configComponent.addOutput(TransmissionType.ITEM, new SideData("None", EnumColor.GREY, InventoryUtils.EMPTY));
-		this.configComponent.addOutput(TransmissionType.ITEM, new SideData("Input", EnumColor.DARK_RED, new int[] { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }));
-		this.configComponent.addOutput(TransmissionType.ITEM, new SideData("Output", EnumColor.DARK_BLUE, new int[] { 21, 22, 23, 24, 25, 26 }));
-		this.configComponent.addOutput(TransmissionType.ITEM, new SideData("Energy", EnumColor.DARK_GREEN, new int[] { 1 }));
-
-		this.configComponent.setConfig(TransmissionType.ITEM, new byte[] { 0, 0, 0, 3, 1, 2 });
-		this.configComponent.setInputConfig(TransmissionType.ENERGY);
-
-		this.inventory = new ItemStack[36];
-
-		this.upgradeComponent = new TileComponentUpgrade(this, 0);
-
-		this.ejectorComponent = new TileComponentEjector(this);
-		this.ejectorComponent.setOutputData(TransmissionType.ITEM, this.configComponent.getOutputs(TransmissionType.ITEM).get(2));
-
-		this.securityComponent = new TileComponentSecurity(this);
+		
+		configComponent = new TileComponentConfig(this, TransmissionType.ITEM, TransmissionType.ENERGY);
+		
+		configComponent.addOutput(TransmissionType.ITEM, new SideData("None", EnumColor.GREY, InventoryUtils.EMPTY));
+		configComponent.addOutput(TransmissionType.ITEM, new SideData("Input", EnumColor.DARK_RED, 
+				new int[] {3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}));
+		configComponent.addOutput(TransmissionType.ITEM, new SideData("Output", EnumColor.DARK_BLUE, new int[] {21, 22, 23, 24, 25, 26}));
+		configComponent.addOutput(TransmissionType.ITEM, new SideData("Energy", EnumColor.DARK_GREEN, new int[] {1}));
+		
+		configComponent.setConfig(TransmissionType.ITEM, new byte[] {0, 0, 0, 3, 1, 2});
+		configComponent.setInputConfig(TransmissionType.ENERGY);
+		
+		inventory = new ItemStack[36];
+		
+		upgradeComponent = new TileComponentUpgrade(this, 0);
+		
+		ejectorComponent = new TileComponentEjector(this);
+		ejectorComponent.setOutputData(TransmissionType.ITEM, configComponent.getOutputs(TransmissionType.ITEM).get(2));
+		
+		securityComponent = new TileComponentSecurity(this);
 	}
-
+	
 	@Override
 	public void onUpdate()
 	{
 		super.onUpdate();
-
-		if (!this.worldObj.isRemote)
+		
+		if(!worldObj.isRemote)
 		{
 			ChargeUtils.discharge(1, this);
-
-			if (this.controlType != RedstoneControl.PULSE)
-				this.pulseOperations = 0;
-			else if (MekanismUtils.canFunction(this))
-				this.pulseOperations++;
-
-			RecipeFormula prev = this.formula;
-
-			if (this.inventory[2] != null && this.inventory[2].getItem() instanceof ItemCraftingFormula)
+			
+			if(controlType != RedstoneControl.PULSE)
 			{
-				ItemCraftingFormula item = (ItemCraftingFormula) this.inventory[2].getItem();
-
-				if (this.formula == null || this.lastFormulaStack != this.inventory[2])
-					this.loadFormula();
+				pulseOperations = 0;
 			}
-			else
-				this.formula = null;
+			else if(MekanismUtils.canFunction(this))
+			{
+				pulseOperations++;
+			}
+			
+			RecipeFormula prev = formula;
+			
+			if(inventory[2] != null && inventory[2].getItem() instanceof ItemCraftingFormula)
+			{
+				ItemCraftingFormula item = (ItemCraftingFormula)inventory[2].getItem();
+				
+				if(formula == null || lastFormulaStack != inventory[2])
+				{
+					loadFormula();
+				}
+			}
+			else {
+				formula = null;
+			}
+			
+			if(prev != formula)
+			{
+				needsFormulaUpdate = true;
+				needsOrganize = true;
+			}
+			
+			lastFormulaStack = inventory[2];
 
-			if (prev != this.formula)
-				this.needsFormulaUpdate = true;
-
-			this.lastFormulaStack = this.inventory[2];
-
-			if (this.autoMode && this.formula == null)
-				this.toggleAutoMode();
-
-			if (this.autoMode && this.formula != null && (this.controlType == RedstoneControl.PULSE && this.pulseOperations > 0 || MekanismUtils.canFunction(this)))
+			if(stockControl && formula != null && needsOrganize)
+			{
+				organizeStock();
+				needsOrganize = false;
+			}
+			
+			if(autoMode && formula == null)
+			{
+				toggleAutoMode();
+			}
+			
+			if(autoMode && formula != null && ((controlType == RedstoneControl.PULSE && pulseOperations > 0) || MekanismUtils.canFunction(this)))
 			{
 				boolean canOperate = true;
-
-				if (!this.isRecipe)
-					canOperate = this.moveItemsToGrid();
-
-				if (canOperate)
+				
+				if(!isRecipe)
 				{
-					this.isRecipe = true;
-
-					if (this.operatingTicks >= this.ticksRequired)
+					canOperate = moveItemsToGrid();
+				}
+				
+				if(canOperate)
+				{
+					isRecipe = true;
+					
+					if(operatingTicks >= ticksRequired)
 					{
-						if (this.doSingleCraft())
+						if(doSingleCraft())
 						{
-							this.operatingTicks = 0;
-
-							if (this.pulseOperations > 0)
-								this.pulseOperations--;
-
-							this.ejectorComponent.outputItems();
+							operatingTicks = 0;
+							
+							if(pulseOperations > 0)
+							{
+								pulseOperations--;
+							}
+							
+							ejectorComponent.outputItems();
 						}
 					}
-					else if (this.getEnergy() >= this.energyPerTick)
-					{
-						this.operatingTicks++;
-						this.setEnergy(this.getEnergy() - this.energyPerTick);
+					else {
+						if(getEnergy() >= energyPerTick)
+						{
+							operatingTicks++;
+							setEnergy(getEnergy() - energyPerTick);
+						}
 					}
 				}
-				else
-					this.operatingTicks = 0;
+				else {
+					operatingTicks = 0;
+				}
 			}
-			else
-				this.operatingTicks = 0;
+			else {
+				operatingTicks = 0;
+			}
 		}
 	}
-
+	
 	public void loadFormula()
 	{
-		ItemCraftingFormula item = (ItemCraftingFormula) this.inventory[2].getItem();
-
-		if (item.getInventory(this.inventory[2]) != null && !item.isInvalid(this.inventory[2]))
+		ItemCraftingFormula item = (ItemCraftingFormula)inventory[2].getItem();
+		
+		if(item.getInventory(inventory[2]) != null && !item.isInvalid(inventory[2]))
 		{
-			RecipeFormula itemFormula = new RecipeFormula(this.worldObj, item.getInventory(this.inventory[2]));
-
-			if (itemFormula.isValidFormula(this.worldObj))
+			RecipeFormula itemFormula = new RecipeFormula(worldObj, item.getInventory(inventory[2]));
+			
+			if(itemFormula.isValidFormula(worldObj))
 			{
-				if (this.formula != null && !this.formula.isFormulaEqual(this.worldObj, itemFormula))
+				if(formula != null && !formula.isFormulaEqual(worldObj, itemFormula))
 				{
-					this.formula = itemFormula;
-					this.operatingTicks = 0;
+					formula = itemFormula;
+					operatingTicks = 0;
 				}
-				else if (this.formula == null)
-					this.formula = itemFormula;
+				else if(formula == null)
+				{
+					formula = itemFormula;
+				}
 			}
-			else
-			{
-				this.formula = null;
-				item.setInvalid(this.inventory[2], true);
+			else {
+				formula = null;
+				item.setInvalid(inventory[2], true);
 			}
 		}
-		else
-			this.formula = null;
+		else {
+			formula = null;
+		}
 	}
-
+	
 	@Override
 	public void markDirty()
 	{
 		super.markDirty();
-
-		if (this.worldObj != null && !this.worldObj.isRemote)
-			if (this.formula == null)
+		
+		if(worldObj != null && !worldObj.isRemote)
+		{
+			needsOrganize = true;
+			if(formula == null)
 			{
-				for (int i = 0; i < 9; i++)
+				for(int i = 0; i < 9; i++)
 				{
-					this.dummyInv.setInventorySlotContents(i, this.inventory[27 + i]);
+					dummyInv.setInventorySlotContents(i, inventory[27+i]);
 				}
-
-				ItemStack output = MekanismUtils.findMatchingRecipe(this.dummyInv, this.worldObj);
+				
+				// TODO gamerforEA code replace, old code: isRecipe = MekanismUtils.findMatchingRecipe(dummyInv, worldObj) != null;
+				ItemStack output = MekanismUtils.findMatchingRecipe(dummyInv, worldObj);
 
 				// TODO gamerforEA code start
-				if (EventConfig.formulaicAssemblicatorBlackList.contains(output))
+				if(EventConfig.formulaicAssemblicatorBlackList.contains(output))
 					output = null;
 				// TODO gamerforEA code end
 
-				this.isRecipe = output != null;
+				isRecipe = output != null;
+				// TODO gamerforEA code end
 			}
-			else
-				this.isRecipe = this.formula.matches(this.worldObj, this.inventory, 27);
+			else {
+				isRecipe = formula.matches(worldObj, inventory, 27);
+			}
+		}
 	}
-
+	
 	private boolean doSingleCraft()
 	{
-		for (int i = 0; i < 9; i++)
+		for(int i = 0; i < 9; i++)
 		{
-			this.dummyInv.setInventorySlotContents(i, this.inventory[27 + i]);
+			dummyInv.setInventorySlotContents(i, inventory[27+i]);
 		}
-
-		ItemStack output = MekanismUtils.findMatchingRecipe(this.dummyInv, this.worldObj);
+		
+		ItemStack output = MekanismUtils.findMatchingRecipe(dummyInv, worldObj);
 
 		// TODO gamerforEA code start
-		if (EventConfig.formulaicAssemblicatorBlackList.contains(output))
+		if(EventConfig.formulaicAssemblicatorBlackList.contains(output))
 			output = null;
 		// TODO gamerforEA code end
 
-		if (output != null && this.tryMoveToOutput(output, false))
+		if(output != null && tryMoveToOutput(output, false))
 		{
-			this.tryMoveToOutput(output, true);
-
-			for (int i = 27; i <= 35; i++)
+			tryMoveToOutput(output, true);
+			
+			for(int i = 27; i <= 35; i++)
 			{
-				if (this.inventory[i] != null)
+				if(inventory[i] != null)
 				{
-					ItemStack stack = this.inventory[i];
-
-					this.inventory[i].stackSize--;
-
-					if (this.inventory[i].stackSize == 0)
-						this.inventory[i] = null;
-
-					if (stack.stackSize == 0 && stack.getItem().hasContainerItem(stack))
+					ItemStack stack = inventory[i];
+					
+					inventory[i].stackSize--;
+					
+					if(inventory[i].stackSize == 0)
+					{
+						inventory[i] = null;
+					}
+					
+					if(stack.stackSize == 0 && stack.getItem().hasContainerItem(stack))
 					{
 						ItemStack container = stack.getItem().getContainerItem(stack);
 
-						if (container != null && container.isItemStackDamageable() && container.getItemDamage() > container.getMaxDamage())
-							container = null;
+	                    if(container != null && container.isItemStackDamageable() && container.getItemDamage() > container.getMaxDamage())
+	                    {
+	                    	container = null;
+	                    }
 
-						if (container != null && !stack.getItem().doesContainerItemLeaveCraftingGrid(stack))
-							if (!stack.getItem().doesContainerItemLeaveCraftingGrid(stack))
-								this.inventory[i] = container.copy();
-							else
-							{
-								boolean move = this.tryMoveToOutput(container.copy(), false);
-
-								if (move)
-									this.tryMoveToOutput(container.copy(), true);
-
-								this.inventory[i] = move ? null : container.copy();
-							}
+	                    if(container != null && !stack.getItem().doesContainerItemLeaveCraftingGrid(stack))
+	                    {
+	                    	if(!stack.getItem().doesContainerItemLeaveCraftingGrid(stack))
+	                    	{
+	                    		inventory[i] = container.copy();
+	                    	}
+	                    	else {
+	                    		boolean move = tryMoveToOutput(container.copy(), false);
+	                    		
+	                    		if(move)
+	                    		{
+	                    			tryMoveToOutput(container.copy(), true);
+	                    		}
+	                    		
+	                    		inventory[i] = move ? null : container.copy();
+	                    	}
+	                    }
 					}
 				}
 			}
+			
+			if(formula != null)
+			{
+				moveItemsToGrid();
+			}
+			
+			markDirty();
+			
+			return true;
+		}
+		
+		return false;
+	}
+	
+	private boolean craftSingle()
+	{
+		if(formula != null)
+		{
+			boolean canOperate = true;
+			
+			if(!formula.matches(worldObj, inventory, 27))
+			{
+				canOperate = moveItemsToGrid();
+			}
+			
+			if(canOperate)
+			{
+				return doSingleCraft();
+			}
+		}
+		else {
+			return doSingleCraft();
+		}
+		
+		return false;
+	}
+	
+	private boolean moveItemsToGrid()
+	{
+		boolean ret = true;
+		
+		for(int i = 27; i <= 35; i++)
+		{
+			if(formula.isIngredientInPos(worldObj, inventory[i], i-27))
+			{
+				continue;
+			}
+			
+			if(inventory[i] != null)
+			{
+				inventory[i] = tryMoveToInput(inventory[i]);
+				markDirty();
+				
+				if(inventory[i] != null)
+				{
+					ret = false;
+				}
+			}
+			else {
+				boolean found = false;
+				
+				for(int j = 3; j <= 20; j++)
+				{
+					if(inventory[j] != null && formula.isIngredientInPos(worldObj, inventory[j], i-27))
+					{
+						inventory[i] = StackUtils.size(inventory[j], 1);
+						inventory[j].stackSize--;
+						
+						if(inventory[j].stackSize == 0)
+						{
+							inventory[j] = null;
+						}
+						
+						markDirty();
+						found = true;
+						
+						break;
+					}
+				}
+				
+				if(!found)
+				{
+					ret = false;
+				}
+			}
+		}
+		
+		return ret;
+	}
+	
+	private void craftAll()
+	{
+		while(craftSingle());
+	}
+	
+	private void moveItemsToInput(boolean forcePush)
+	{
+		for(int i = 27; i <= 35; i++)
+		{
+			if(inventory[i] != null && (forcePush || (formula != null && !formula.isIngredientInPos(worldObj, inventory[i], i-27))))
+			{
+				inventory[i] = tryMoveToInput(inventory[i]);
+			}
+		}
+		
+		markDirty();
+	}
+	
+	private void toggleAutoMode()
+	{
+		if(autoMode)
+		{
+			operatingTicks = 0;
+			autoMode = false;
+		}
+		else if(formula != null)
+		{
+			moveItemsToInput(false);
+			autoMode = true;
+		}
+		
+		markDirty();
+	}
 
-			if (this.formula != null)
-				this.moveItemsToGrid();
-
-			this.markDirty();
-
+	/** Pack equivalent stacks to the left without touching the crafting grid or output. */
+	private void organizeStock()
+	{
+		boolean changed = false;
+		for(int from = FIRST_INPUT + 1; from <= LAST_INPUT; from++)
+		{
+			ItemStack stack = inventory[from];
+			if(stack == null)
+			{
+				continue;
+			}
+			for(int to = FIRST_INPUT; to < from; to++)
+			{
+				ItemStack destination = inventory[to];
+				if(destination == null)
+				{
+					inventory[to] = stack;
+					inventory[from] = null;
+					changed = true;
+					break;
+				}
+				if(InventoryUtils.areItemsStackable(stack, destination))
+				{
+					int space = Math.min(destination.getMaxStackSize(), getInventoryStackLimit()) - destination.stackSize;
+					if(space > 0)
+					{
+						int moved = Math.min(space, stack.stackSize);
+						destination.stackSize += moved;
+						stack.stackSize -= moved;
+						changed = true;
+						if(stack.stackSize == 0)
+						{
+							inventory[from] = null;
+							break;
+						}
+					}
+				}
+			}
+		}
+		if(changed)
+		{
+			super.markDirty();
+		}
+	}
+	
+	private ItemStack tryMoveToInput(ItemStack stack)
+	{
+		stack = stack.copy();
+		
+		for(int i = 3; i <= 20; i++)
+		{
+			if(inventory[i] == null)
+			{
+				inventory[i] = stack;
+				
+				return null;
+			}
+			else if(InventoryUtils.areItemsStackable(stack, inventory[i]) && inventory[i].stackSize < inventory[i].getMaxStackSize())
+			{
+				int toUse = Math.min(stack.stackSize, inventory[i].getMaxStackSize()-inventory[i].stackSize);
+				
+				inventory[i].stackSize += toUse;
+				stack.stackSize -= toUse;
+				
+				if(stack.stackSize == 0)
+				{
+					return null;
+				}
+			}
+		}
+		
+		return stack;
+	}
+	
+	private boolean tryMoveToOutput(ItemStack stack, boolean doMove)
+	{
+		stack = stack.copy();
+		
+		for(int i = 21; i <= 26; i++)
+		{
+			if(inventory[i] == null)
+			{
+				if(doMove)
+				{
+					inventory[i] = stack;
+				}
+				
+				return true;
+			}
+			else if(InventoryUtils.areItemsStackable(stack, inventory[i]) && inventory[i].stackSize < inventory[i].getMaxStackSize())
+			{
+				int toUse = Math.min(stack.stackSize, inventory[i].getMaxStackSize()-inventory[i].stackSize);
+				
+				if(doMove)
+				{
+					inventory[i].stackSize += toUse;
+				}
+				
+				stack.stackSize -= toUse;
+				
+				if(stack.stackSize == 0)
+				{
+					return true;
+				}
+			}
+		}
+		
+		return false;
+	}
+	
+	private void encodeFormula()
+	{
+		if(inventory[2] != null && inventory[2].getItem() instanceof ItemCraftingFormula)
+		{
+			ItemCraftingFormula item = (ItemCraftingFormula)inventory[2].getItem();
+			
+			if(item.getInventory(inventory[2]) == null)
+			{
+				RecipeFormula formula = new RecipeFormula(worldObj, inventory, 27);
+				
+				if(formula.isValidFormula(worldObj))
+				{
+					item.setInventory(inventory[2], formula.input);
+				}
+			}
+		}
+	}
+	
+	@Override
+	public boolean canSetFacing(int side)
+	{
+		return side != 0 && side != 1;
+	}
+	
+	@Override
+	public int[] getAccessibleSlotsFromSide(int side)
+	{
+		return configComponent.getOutput(TransmissionType.ITEM, side, facing).availableSlots;
+	}
+	
+	@Override
+	public boolean canExtractItem(int slotID, ItemStack itemstack, int side)
+	{
+		if(slotID == 1)
+		{
+			return ChargeUtils.canBeOutputted(itemstack, false);
+		}
+		else if(slotID >= 21 && slotID <= 26)
+		{
 			return true;
 		}
 
 		return false;
 	}
 
-	private boolean craftSingle()
-	{
-		if (this.formula != null)
-		{
-			boolean canOperate = true;
-
-			if (!this.formula.matches(this.worldObj, this.inventory, 27))
-				canOperate = this.moveItemsToGrid();
-
-			if (canOperate)
-				return this.doSingleCraft();
-		}
-		else
-			return this.doSingleCraft();
-
-		return false;
-	}
-
-	private boolean moveItemsToGrid()
-	{
-		boolean ret = true;
-
-		for (int i = 27; i <= 35; i++)
-		{
-			if (this.formula.isIngredientInPos(this.worldObj, this.inventory[i], i - 27))
-				continue;
-
-			if (this.inventory[i] != null)
-			{
-				this.inventory[i] = this.tryMoveToInput(this.inventory[i]);
-				this.markDirty();
-
-				if (this.inventory[i] != null)
-					ret = false;
-			}
-			else
-			{
-				boolean found = false;
-
-				for (int j = 3; j <= 20; j++)
-				{
-					if (this.inventory[j] != null && this.formula.isIngredientInPos(this.worldObj, this.inventory[j], i - 27))
-					{
-						this.inventory[i] = StackUtils.size(this.inventory[j], 1);
-						this.inventory[j].stackSize--;
-
-						if (this.inventory[j].stackSize == 0)
-							this.inventory[j] = null;
-
-						this.markDirty();
-						found = true;
-
-						break;
-					}
-				}
-
-				if (!found)
-					ret = false;
-			}
-		}
-
-		return ret;
-	}
-
-	private void craftAll()
-	{
-		while (this.craftSingle())
-		{
-		}
-	}
-
-	private void moveItemsToInput(boolean forcePush)
-	{
-		for (int i = 27; i <= 35; i++)
-		{
-			if (this.inventory[i] != null && (forcePush || this.formula != null && !this.formula.isIngredientInPos(this.worldObj, this.inventory[i], i - 27)))
-				this.inventory[i] = this.tryMoveToInput(this.inventory[i]);
-		}
-
-		this.markDirty();
-	}
-
-	private void toggleAutoMode()
-	{
-		if (this.autoMode)
-		{
-			this.operatingTicks = 0;
-			this.autoMode = false;
-		}
-		else if (this.formula != null)
-		{
-			this.moveItemsToInput(false);
-			this.autoMode = true;
-		}
-
-		this.markDirty();
-	}
-
-	private ItemStack tryMoveToInput(ItemStack stack)
-	{
-		stack = stack.copy();
-
-		for (int i = 3; i <= 20; i++)
-		{
-			if (this.inventory[i] == null)
-			{
-				this.inventory[i] = stack;
-
-				return null;
-			}
-			else if (InventoryUtils.areItemsStackable(stack, this.inventory[i]) && this.inventory[i].stackSize < this.inventory[i].getMaxStackSize())
-			{
-				int toUse = Math.min(stack.stackSize, this.inventory[i].getMaxStackSize() - this.inventory[i].stackSize);
-
-				this.inventory[i].stackSize += toUse;
-				stack.stackSize -= toUse;
-
-				if (stack.stackSize == 0)
-					return null;
-			}
-		}
-
-		return stack;
-	}
-
-	private boolean tryMoveToOutput(ItemStack stack, boolean doMove)
-	{
-		stack = stack.copy();
-
-		for (int i = 21; i <= 26; i++)
-		{
-			if (this.inventory[i] == null)
-			{
-				if (doMove)
-					this.inventory[i] = stack;
-
-				return true;
-			}
-			else if (InventoryUtils.areItemsStackable(stack, this.inventory[i]) && this.inventory[i].stackSize < this.inventory[i].getMaxStackSize())
-			{
-				int toUse = Math.min(stack.stackSize, this.inventory[i].getMaxStackSize() - this.inventory[i].stackSize);
-
-				if (doMove)
-					this.inventory[i].stackSize += toUse;
-
-				stack.stackSize -= toUse;
-
-				if (stack.stackSize == 0)
-					return true;
-			}
-		}
-
-		return false;
-	}
-
-	private void encodeFormula()
-	{
-		if (this.inventory[2] != null && this.inventory[2].getItem() instanceof ItemCraftingFormula)
-		{
-			ItemCraftingFormula item = (ItemCraftingFormula) this.inventory[2].getItem();
-
-			if (item.getInventory(this.inventory[2]) == null)
-			{
-				RecipeFormula formula = new RecipeFormula(this.worldObj, this.inventory, 27);
-
-				if (formula.isValidFormula(this.worldObj))
-					item.setInventory(this.inventory[2], formula.input);
-			}
-		}
-	}
-
-	@Override
-	public boolean canSetFacing(int side)
-	{
-		return side != 0 && side != 1;
-	}
-
-	@Override
-	public int[] getAccessibleSlotsFromSide(int side)
-	{
-		return this.configComponent.getOutput(TransmissionType.ITEM, side, this.facing).availableSlots;
-	}
-
-	@Override
-	public boolean canExtractItem(int slotID, ItemStack itemstack, int side)
-	{
-		if (slotID == 1)
-			return ChargeUtils.canBeOutputted(itemstack, false);
-		else
-			return slotID >= 21 && slotID <= 26;
-
-	}
-
 	@Override
 	public boolean isItemValidForSlot(int slotID, ItemStack itemstack)
 	{
-		if (slotID >= 3 && slotID <= 20)
-			if (this.formula == null)
+		if(slotID >= FIRST_INPUT && slotID <= LAST_INPUT)
+		{
+			if(formula == null)
+			{
 				return true;
-			else
-				return this.formula.isIngredient(this.worldObj, itemstack);
-		else if (slotID == 1)
-			return ChargeUtils.canBeDischarged(itemstack);
+			}
+			if(!stockControl)
+			{
+				return formula.isIngredient(worldObj, itemstack);
+			}
 
+			int positions = formula.getIngredientPositions(worldObj, itemstack);
+			if(positions == 0)
+			{
+				return false;
+			}
+			if(inventory[slotID] != null && InventoryUtils.areItemsStackable(itemstack, inventory[slotID]))
+			{
+				return true;
+			}
+			int[] reservations = new int[LAST_INPUT - FIRST_INPUT + 1];
+			int[] visited = new int[reservations.length];
+			for(int i = FIRST_INPUT; i <= LAST_INPUT; i++)
+			{
+				ItemStack stock = inventory[i];
+				if(i != slotID && stock != null)
+				{
+					int matches = InventoryUtils.areItemsStackable(stock, itemstack) ? positions : formula.getIngredientPositions(worldObj, stock);
+					reserveStockSlot(matches, reservations, visited, i);
+				}
+			}
+			return reserveStockSlot(positions, reservations, visited, LAST_INPUT + 1);
+		}
+		else if(slotID == 1)
+		{
+			return ChargeUtils.canBeDischarged(itemstack);
+		}
+
+		return false;
+	}
+
+	/** Each crafting position has two supply slots. An interchangeable ingredient may move to another matching position. */
+	private static boolean reserveStockSlot(int positions, int[] reservations, int[] visited, int attempt)
+	{
+		for(int slot = 0; slot < reservations.length; slot++)
+		{
+			if((positions & (1 << (slot / 2))) == 0 || visited[slot] == attempt)
+			{
+				continue;
+			}
+			visited[slot] = attempt;
+			if(reservations[slot] == 0 || reserveStockSlot(reservations[slot], reservations, visited, attempt))
+			{
+				reservations[slot] = positions;
+				return true;
+			}
+		}
 		return false;
 	}
 
@@ -486,11 +660,12 @@ public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock
 	public void readFromNBT(NBTTagCompound nbtTags)
 	{
 		super.readFromNBT(nbtTags);
-
-		this.autoMode = nbtTags.getBoolean("autoMode");
-		this.operatingTicks = nbtTags.getInteger("operatingTicks");
-		this.controlType = RedstoneControl.values()[nbtTags.getInteger("controlType")];
-		this.pulseOperations = nbtTags.getInteger("pulseOperations");
+		
+		autoMode = nbtTags.getBoolean("autoMode");
+		stockControl = nbtTags.getBoolean("stockControl");
+		operatingTicks = nbtTags.getInteger("operatingTicks");
+		controlType = RedstoneControl.values()[nbtTags.getInteger("controlType")];
+		pulseOperations = nbtTags.getInteger("pulseOperations");
 	}
 
 	@Override
@@ -498,60 +673,85 @@ public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock
 	{
 		super.writeToNBT(nbtTags);
 
-		nbtTags.setBoolean("autoMode", this.autoMode);
-		nbtTags.setInteger("operatingTicks", this.operatingTicks);
-		nbtTags.setInteger("controlType", this.controlType.ordinal());
-		nbtTags.setInteger("pulseOperations", this.pulseOperations);
+		nbtTags.setBoolean("autoMode", autoMode);
+		nbtTags.setBoolean("stockControl", stockControl);
+		nbtTags.setInteger("operatingTicks", operatingTicks);
+		nbtTags.setInteger("controlType", controlType.ordinal());
+		nbtTags.setInteger("pulseOperations", pulseOperations);
 	}
-
+	
 	@Override
 	public void handlePacketData(ByteBuf dataStream)
 	{
-		if (!this.worldObj.isRemote)
+		if(!worldObj.isRemote)
 		{
 			int type = dataStream.readInt();
-
-			if (type == 0)
-				this.toggleAutoMode();
-			else if (type == 1)
-				this.encodeFormula();
-			else if (type == 2)
-				this.craftSingle();
-			else if (type == 3)
-				this.craftAll();
-			else if (type == 4)
-				if (this.formula != null)
-					this.moveItemsToGrid();
-				else
-					this.moveItemsToInput(true);
-
+			
+			if(type == 0)
+			{
+				toggleAutoMode();
+			}
+			else if(type == 1)
+			{
+				encodeFormula();
+			}
+			else if(type == 2)
+			{
+				craftSingle();
+			}
+			else if(type == 3)
+			{
+				craftAll();
+			}
+			else if(type == 4)
+			{
+				if(formula != null)
+				{
+					moveItemsToGrid();
+				}
+				else {
+					moveItemsToInput(true);
+				}
+			}
+			else if(type == 5 && formula != null)
+			{
+				stockControl = !stockControl;
+				markDirty();
+			}
+			
 			return;
 		}
-
+		
 		super.handlePacketData(dataStream);
-
-		if (this.worldObj.isRemote)
+		
+		if(worldObj.isRemote)
 		{
-			this.autoMode = dataStream.readBoolean();
-			this.operatingTicks = dataStream.readInt();
-			this.controlType = RedstoneControl.values()[dataStream.readInt()];
-			this.isRecipe = dataStream.readBoolean();
-
-			if (dataStream.readBoolean())
-				if (dataStream.readBoolean())
+			autoMode = dataStream.readBoolean();
+			operatingTicks = dataStream.readInt();
+			controlType = RedstoneControl.values()[dataStream.readInt()];
+			isRecipe = dataStream.readBoolean();
+			
+			if(dataStream.readBoolean())
+			{
+				if(dataStream.readBoolean())
 				{
 					ItemStack[] inv = new ItemStack[9];
-
-					for (int i = 0; i < 9; i++)
+					
+					for(int i = 0; i < 9; i++)
 					{
-						if (dataStream.readBoolean())
+						if(dataStream.readBoolean())
+						{
 							inv[i] = PacketHandler.readStack(dataStream);
+						}
 					}
-
-					this.formula = new RecipeFormula(this.worldObj, inv);
+					
+					formula = new RecipeFormula(worldObj, inv);
 				}
-				else
-					this.formula = null;
+				else {
+					formula = null;
+				}
+			}
+			stockControl = dataStream.isReadable() && dataStream.readBoolean();
 		}
 	}
 
@@ -559,52 +759,69 @@ public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock
 	public ArrayList getNetworkedData(ArrayList data)
 	{
 		super.getNetworkedData(data);
-
-		data.add(this.autoMode);
-		data.add(this.operatingTicks);
-		data.add(this.controlType.ordinal());
-		data.add(this.isRecipe);
-
-		if (this.needsFormulaUpdate)
+		
+		data.add(autoMode);
+		data.add(operatingTicks);
+		data.add(controlType.ordinal());
+		data.add(isRecipe);
+		
+		if(needsFormulaUpdate)
 		{
 			data.add(true);
-
-			if (this.formula != null)
+			
+			if(formula != null)
 			{
 				data.add(true);
-
-				for (int i = 0; i < 9; i++)
+				
+				for(int i = 0; i < 9; i++)
 				{
-					if (this.formula.input[i] != null)
+					if(formula.input[i] != null)
 					{
 						data.add(true);
-						data.add(this.formula.input[i]);
+						data.add(formula.input[i]);
 					}
-					else
+					else {
 						data.add(false);
+					}
 				}
 			}
-			else
+			else {
 				data.add(false);
+			}
 		}
-		else
+		else {
 			data.add(false);
-
-		this.needsFormulaUpdate = false;
-
+		}
+		data.add(stockControl);
+		
 		return data;
 	}
 
 	@Override
+	public void open(EntityPlayer player)
+	{
+		super.open(player);
+		needsFormulaUpdate = true;
+	}
+
+	@Override
+	public void updateEntity()
+	{
+		super.updateEntity();
+		// Every viewer receives the same formula before the next tick.
+		needsFormulaUpdate = false;
+	}
+	
+	@Override
 	public RedstoneControl getControlType()
 	{
-		return this.controlType;
+		return controlType;
 	}
 
 	@Override
 	public void setControlType(RedstoneControl type)
 	{
-		this.controlType = type;
+		controlType = type;
 		MekanismUtils.saveChunk(this);
 	}
 
@@ -613,49 +830,49 @@ public class TileEntityFormulaicAssemblicator extends TileEntityElectricBlock
 	{
 		return true;
 	}
-
+	
 	@Override
 	public TileComponentConfig getConfig()
 	{
-		return this.configComponent;
+		return configComponent;
 	}
 
 	@Override
 	public int getOrientation()
 	{
-		return this.facing;
+		return facing;
 	}
-
+	
 	@Override
 	public TileComponentUpgrade getComponent()
 	{
-		return this.upgradeComponent;
+		return upgradeComponent;
 	}
-
+	
 	@Override
 	public TileComponentEjector getEjector()
 	{
-		return this.ejectorComponent;
+		return ejectorComponent;
 	}
-
+	
 	@Override
 	public TileComponentSecurity getSecurity()
 	{
-		return this.securityComponent;
+		return securityComponent;
 	}
-
+	
 	@Override
 	public void recalculateUpgradables(Upgrade upgrade)
 	{
 		super.recalculateUpgradables(upgrade);
 
-		switch (upgrade)
+		switch(upgrade)
 		{
 			case SPEED:
-				this.ticksRequired = MekanismUtils.getTicks(this, this.BASE_TICKS_REQUIRED);
+				ticksRequired = MekanismUtils.getTicks(this, BASE_TICKS_REQUIRED);
 			case ENERGY:
-				this.energyPerTick = MekanismUtils.getEnergyPerTick(this, this.BASE_ENERGY_PER_TICK);
-				this.maxEnergy = MekanismUtils.getMaxEnergy(this, this.BASE_MAX_ENERGY);
+				energyPerTick = MekanismUtils.getEnergyPerTick(this, BASE_ENERGY_PER_TICK);
+				maxEnergy = MekanismUtils.getMaxEnergy(this, BASE_MAX_ENERGY);
 			default:
 				break;
 		}

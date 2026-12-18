@@ -1,15 +1,20 @@
 package mekanism.common.entity;
 
-import cofh.api.energy.IEnergyContainerItem;
 import com.gamerforea.eventhelper.fake.FakePlayerContainer;
 import com.gamerforea.mekanism.ModUtils;
 import com.google.common.base.Objects;
 import com.mojang.authlib.GameProfile;
-import cpw.mods.fml.common.Optional.Interface;
+
 import ic2.api.item.ElectricItem;
 import ic2.api.item.IElectricItem;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+
 import mekanism.api.Coord4D;
 import mekanism.api.MekanismConfig;
+import mekanism.api.MekanismConfig.general;
 import mekanism.api.energy.EnergizedItemManager;
 import mekanism.api.energy.IEnergizedItem;
 import mekanism.common.Mekanism;
@@ -42,20 +47,24 @@ import net.minecraft.util.DamageSource;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.List;
+import net.minecraftforge.common.util.Constants;
+import cofh.api.energy.IEnergyContainerItem;
+import cpw.mods.fml.common.Optional.Interface;
 
 @Interface(iface = "micdoodle8.mods.galacticraft.api.entity.IEntityBreathable", modid = "Galacticraft API")
 public class EntityRobit extends EntityCreature implements IInventory, ISustainedInventory, IEntityBreathable
 {
-	public double MAX_ELECTRICITY;
+	public final double MAX_ELECTRICITY = HP_ENERGY_COST * 100;
+	public static int HP_ENERGY_COST = MekanismConfig.mekce.robitEnergyPerHP;
+
 	public Coord4D homeLocation;
-	public ItemStack[] inventory;
-	public int furnaceBurnTime;
-	public int currentItemBurnTime;
-	public int furnaceCookTime;
+
+	public ItemStack[] inventory = new ItemStack[31];
+
+	public int furnaceBurnTime = 0;
+	public int currentItemBurnTime = 0;
+	public int furnaceCookTime = 0;
+
 	public boolean texTick;
 
 	// TODO gamerforEA code start
@@ -85,36 +94,38 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	public EntityRobit(World world)
 	{
 		super(world);
-		this.MAX_ELECTRICITY = 100000.0D;
-		this.inventory = new ItemStack[31];
-		this.furnaceBurnTime = 0;
-		this.currentItemBurnTime = 0;
-		this.furnaceCookTime = 0;
-		this.setSize(0.5F, 0.5F);
-		this.getNavigator().setAvoidsWater(true);
-		this.tasks.addTask(1, new RobitAIPickup(this, 1.0F));
-		this.tasks.addTask(2, new RobitAIFollow(this, 1.0F, 4.0F, 2.0F));
-		this.tasks.addTask(3, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
-		this.tasks.addTask(3, new EntityAILookIdle(this));
-		this.tasks.addTask(4, new EntityAISwimming(this));
-		this.setAlwaysRenderNameTag(true);
+
+		setSize(0.5F, 0.5F);
+
+		getNavigator().setAvoidsWater(true);
+
+		tasks.addTask(1, new RobitAIPickup(this, 1.0F));
+		tasks.addTask(2, new RobitAIFollow(this, 1.0F, 4.0F, 2.0F));
+		tasks.addTask(3, new EntityAIWatchClosest(this, EntityPlayer.class, 8.0F));
+		tasks.addTask(3, new EntityAILookIdle(this));
+		tasks.addTask(4, new EntityAISwimming(this));
+
+		setAlwaysRenderNameTag(true);
 	}
 
 	public EntityRobit(World world, double x, double y, double z)
 	{
 		this(world);
-		this.setPosition(x, y, z);
-		this.prevPosX = x;
-		this.prevPosY = y;
-		this.prevPosZ = z;
+
+		setPosition(x, y, z);
+
+		prevPosX = x;
+		prevPosY = y;
+		prevPosZ = z;
 	}
 
 	@Override
 	protected void applyEntityAttributes()
 	{
 		super.applyEntityAttributes();
-		this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.3D);
-		this.getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(1.0D);
+
+		getEntityAttribute(SharedMonsterAttributes.movementSpeed).setBaseValue(0.3);
+		getEntityAttribute(SharedMonsterAttributes.maxHealth).setBaseValue(1);
 	}
 
 	@Override
@@ -130,217 +141,278 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	}
 
 	@Override
-	protected void updateAITick()
-	{
-	}
+	protected void updateAITick() {}
 
 	@Override
 	protected void entityInit()
 	{
 		super.entityInit();
-		this.dataWatcher.addObject(12, "");
-		this.dataWatcher.addObject(13, "");
-		this.dataWatcher.addObject(14, (byte) 0);
-		this.dataWatcher.addObject(15, "");
-		this.dataWatcher.addObject(16, (byte) 0);
+
+		dataWatcher.addObject(12, new String("")); /* Electricity */
+		dataWatcher.addObject(13, new String("")); /* Owner */
+		dataWatcher.addObject(14, new Byte((byte)0)); /* Follow */
+		dataWatcher.addObject(15, new String("")); /* Name */
+		dataWatcher.addObject(16, new Byte((byte)0)); /* Drop Pickup */
 	}
 
 	public double getRoundedTravelEnergy()
 	{
-		return new BigDecimal(this.getDistance(this.prevPosX, this.prevPosY, this.prevPosZ) * 1.5D).setScale(2, RoundingMode.HALF_EVEN).doubleValue();
+		return new BigDecimal(getDistance(prevPosX, prevPosY, prevPosZ)*1.5).setScale(2, RoundingMode.HALF_EVEN).doubleValue();
 	}
 
 	@Override
 	public void onEntityUpdate()
 	{
-		if (!this.worldObj.isRemote && this.getFollowing() && this.getOwner() != null && this.getDistanceSqToEntity(this.getOwner()) > 4.0D && !this.getNavigator().noPath() && this.getEnergy() > 0.0D)
-			this.setEnergy(this.getEnergy() - this.getRoundedTravelEnergy());
-
-		super.onEntityUpdate();
-		if (!this.worldObj.isRemote)
+		if(!worldObj.isRemote)
 		{
-			if (this.getDropPickup())
-				this.collectItems();
-
-			if (this.homeLocation == null)
+			if(getFollowing() && getOwner() != null && getDistanceSqToEntity(getOwner()) > 4 && !getNavigator().noPath() && getEnergy() > 0)
 			{
-				this.setDead();
-				return;
-			}
-
-			if (!(this.homeLocation.getTileEntity(MinecraftServer.getServer().worldServerForDimension(this.homeLocation.dimensionId)) instanceof TileEntityChargepad))
-			{
-				this.drop();
-				this.setDead();
-				return;
-			}
-
-			if (this.getEnergy() == 0.0D && !this.isOnChargepad())
-				this.goHome();
-
-			if (this.inventory[27] != null && this.getEnergy() < this.MAX_ELECTRICITY)
-				if (this.inventory[27].getItem() instanceof IEnergizedItem)
-					this.setEnergy(this.getEnergy() + EnergizedItemManager.discharge(this.inventory[27], this.MAX_ELECTRICITY - this.getEnergy()));
-				else if (MekanismUtils.useIC2() && this.inventory[27].getItem() instanceof IElectricItem)
-				{
-					IElectricItem item = (IElectricItem) this.inventory[27].getItem();
-					if (item.canProvideEnergy(this.inventory[27]))
-					{
-						double gain = ElectricItem.manager.discharge(this.inventory[27], (this.MAX_ELECTRICITY - this.getEnergy()) * MekanismConfig.general.TO_IC2, 4, true, true, false) * MekanismConfig.general.FROM_IC2;
-						this.setEnergy(this.getEnergy() + gain);
-					}
-				}
-				else if (MekanismUtils.useRF() && this.inventory[27].getItem() instanceof IEnergyContainerItem)
-				{
-					ItemStack itemStack = this.inventory[27];
-					IEnergyContainerItem item = (IEnergyContainerItem) this.inventory[27].getItem();
-					int itemEnergy = (int) Math.round(Math.min(Math.sqrt(item.getMaxEnergyStored(itemStack)), item.getEnergyStored(itemStack)));
-					int toTransfer = (int) Math.round(Math.min(itemEnergy, (this.MAX_ELECTRICITY - this.getEnergy()) * MekanismConfig.general.TO_TE));
-					this.setEnergy(this.getEnergy() + item.extractEnergy(itemStack, toTransfer, false) * MekanismConfig.general.FROM_TE);
-				}
-				else if (this.inventory[27].getItem() == Items.redstone && this.getEnergy() + MekanismConfig.general.ENERGY_PER_REDSTONE <= this.MAX_ELECTRICITY)
-				{
-					this.setEnergy(this.getEnergy() + MekanismConfig.general.ENERGY_PER_REDSTONE);
-					--this.inventory[27].stackSize;
-					if (this.inventory[27].stackSize <= 0)
-						this.inventory[27] = null;
-				}
-
-			if (this.furnaceBurnTime > 0)
-				--this.furnaceBurnTime;
-
-			if (!this.worldObj.isRemote)
-			{
-				if (this.furnaceBurnTime == 0 && this.canSmelt())
-				{
-					this.currentItemBurnTime = this.furnaceBurnTime = TileEntityFurnace.getItemBurnTime(this.inventory[29]);
-					if (this.furnaceBurnTime > 0 && this.inventory[29] != null)
-					{
-						--this.inventory[29].stackSize;
-						if (this.inventory[29].stackSize == 0)
-							this.inventory[29] = this.inventory[29].getItem().getContainerItem(this.inventory[29]);
-					}
-				}
-
-				if (this.furnaceBurnTime > 0 && this.canSmelt())
-				{
-					++this.furnaceCookTime;
-					if (this.furnaceCookTime == 200)
-					{
-						this.furnaceCookTime = 0;
-						this.smeltItem();
-					}
-				}
-				else
-					this.furnaceCookTime = 0;
+				setEnergy(getEnergy() - getRoundedTravelEnergy());
 			}
 		}
 
+		super.onEntityUpdate();
+
+		if(!worldObj.isRemote)
+		{
+			if(getDropPickup())
+			{
+				collectItems();
+			}
+
+			if(homeLocation == null)
+			{
+				setDead();
+
+				return;
+			}
+
+			if(!(homeLocation.getTileEntity(MinecraftServer.getServer().worldServerForDimension(homeLocation.dimensionId)) instanceof TileEntityChargepad))
+			{
+				drop();
+				setDead();
+
+				return;
+			}
+
+			if(getEnergy() == 0 && !isOnChargepad())
+			{
+				goHome();
+			}
+
+			if(inventory[27] != null && getEnergy() < MAX_ELECTRICITY)
+			{
+				if(inventory[27].getItem() instanceof IEnergizedItem)
+				{
+					setEnergy(getEnergy() + EnergizedItemManager.discharge(inventory[27], MAX_ELECTRICITY - getEnergy()));
+				}
+				else if(MekanismUtils.useIC2() && inventory[27].getItem() instanceof IElectricItem)
+				{
+					IElectricItem item = (IElectricItem)inventory[27].getItem();
+
+					if(item.canProvideEnergy(inventory[27]))
+					{
+						double gain = ElectricItem.manager.discharge(inventory[27], (MAX_ELECTRICITY - getEnergy())* general.TO_IC2, 4, true, true, false)* general.FROM_IC2;
+						setEnergy(getEnergy() + gain);
+					}
+				}
+				else if(MekanismUtils.useRF() && inventory[27].getItem() instanceof IEnergyContainerItem)
+				{
+					ItemStack itemStack = inventory[27];
+					IEnergyContainerItem item = (IEnergyContainerItem)inventory[27].getItem();
+
+					int itemEnergy = (int)Math.round(Math.min(Math.sqrt(item.getMaxEnergyStored(itemStack)), item.getEnergyStored(itemStack)));
+					int toTransfer = (int)Math.round(Math.min(itemEnergy, ((MAX_ELECTRICITY - getEnergy())* general.TO_TE)));
+
+					setEnergy(getEnergy() + (item.extractEnergy(itemStack, toTransfer, false)* general.FROM_TE));
+				}
+				else if(inventory[27].getItem() == Items.redstone && getEnergy()+ general.ENERGY_PER_REDSTONE <= MAX_ELECTRICITY)
+				{
+					setEnergy(getEnergy() + general.ENERGY_PER_REDSTONE);
+					inventory[27].stackSize--;
+
+					if(inventory[27].stackSize <= 0)
+					{
+						inventory[27] = null;
+					}
+				}
+			}
+
+			if(furnaceBurnTime > 0)
+			{
+				furnaceBurnTime--;
+			}
+
+			if(!worldObj.isRemote)
+			{
+				if(furnaceBurnTime == 0 && canSmelt())
+				{
+					currentItemBurnTime = furnaceBurnTime = TileEntityFurnace.getItemBurnTime(inventory[29]);
+
+					if(furnaceBurnTime > 0)
+					{
+						if(inventory[29] != null)
+						{
+							inventory[29].stackSize--;
+
+							if(inventory[29].stackSize == 0)
+							{
+								inventory[29] = inventory[29].getItem().getContainerItem(inventory[29]);
+							}
+						}
+					}
+				}
+
+				if(furnaceBurnTime > 0 && canSmelt())
+				{
+					furnaceCookTime++;
+
+					if(furnaceCookTime == 200)
+					{
+						furnaceCookTime = 0;
+						smeltItem();
+					}
+				}
+				else {
+					furnaceCookTime = 0;
+				}
+			}
+		}
 	}
 
 	private void collectItems()
 	{
-		List<EntityItem> items = this.worldObj.getEntitiesWithinAABB(EntityItem.class, this.boundingBox.expand(1.5D, 1.5D, 1.5D));
-		if (items != null && !items.isEmpty())
-			for (EntityItem item : items)
+		List<EntityItem> items = worldObj.getEntitiesWithinAABB(EntityItem.class, boundingBox.expand(1.5, 1.5, 1.5));
+
+		if(items != null && !items.isEmpty())
+		{
+			for(EntityItem item : items)
 			{
 				// TODO gamerforEA code start
-				if (item.isDead)
+				if(item.isDead)
+				{
 					continue;
+				}
 				// TODO gamerforEA code end
 
-				if (item.delayBeforeCanPickup <= 0 && !(item.getEntityItem().getItem() instanceof ItemRobit))
-					for (int i = 0; i < 27; ++i)
+				if(item.delayBeforeCanPickup > 0 || item.getEntityItem().getItem() instanceof ItemRobit)
+				{
+					continue;
+				}
+
+				for(int i = 0; i < 27; i++)
+				{
+					ItemStack itemStack = inventory[i];
+
+					if(itemStack == null)
 					{
-						ItemStack stack = this.inventory[i];
-						if (stack == null)
-						{
-							this.inventory[i] = item.getEntityItem();
-							this.onItemPickup(item, item.getEntityItem().stackSize);
-							item.setDead();
-							this.playSound("random.pop", 1.0F, ((this.rand.nextFloat() - this.rand.nextFloat()) * 0.7F + 1.0F) * 2.0F);
-							break;
-						}
+						inventory[i] = item.getEntityItem();
+						onItemPickup(item, item.getEntityItem().stackSize);
+						item.setDead();
 
-						if (stack.isItemEqual(item.getEntityItem()) && stack.stackSize < stack.getMaxStackSize())
-						{
-							// TODO gamerforEA code start
-							if (!ItemStack.areItemStackTagsEqual(stack, item.getEntityItem()))
-								continue;
-							// TODO gamerforEA code end
+						playSound("random.pop", 1.0F, ((rand.nextFloat() - rand.nextFloat()) * 0.7F + 1.0F) * 2.0F);
 
-							int needed = stack.getMaxStackSize() - stack.stackSize;
-							int toAdd = Math.min(needed, item.getEntityItem().stackSize);
-							stack.stackSize += toAdd;
-							ItemStack var10000 = item.getEntityItem();
-							var10000.stackSize -= toAdd;
-							this.onItemPickup(item, toAdd);
-							if (item.getEntityItem().stackSize == 0)
-								item.setDead();
-
-							this.playSound("random.pop", 1.0F, ((this.rand.nextFloat() - this.rand.nextFloat()) * 0.7F + 1.0F) * 2.0F);
-							break;
-						}
+						break;
 					}
+					else if(itemStack.isItemEqual(item.getEntityItem()) && itemStack.stackSize < itemStack.getMaxStackSize())
+					{
+						// TODO gamerforEA code start
+						if(!ItemStack.areItemStackTagsEqual(itemStack, item.getEntityItem()))
+						{
+							continue;
+						}
+						// TODO gamerforEA code end
+
+						int needed = itemStack.getMaxStackSize() - itemStack.stackSize;
+						int toAdd = Math.min(needed, item.getEntityItem().stackSize);
+
+						itemStack.stackSize += toAdd;
+						item.getEntityItem().stackSize -= toAdd;
+
+						onItemPickup(item, toAdd);
+
+						if(item.getEntityItem().stackSize == 0)
+						{
+							item.setDead();
+						}
+
+						playSound("random.pop", 1.0F, ((rand.nextFloat() - rand.nextFloat()) * 0.7F + 1.0F) * 2.0F);
+
+						break;
+					}
+				}
 			}
+		}
 	}
 
 	public void goHome()
 	{
-		this.setFollowing(false);
-		if (this.worldObj.provider.dimensionId != this.homeLocation.dimensionId)
-			this.travelToDimension(this.homeLocation.dimensionId);
+		setFollowing(false);
 
-		this.setPositionAndUpdate(this.homeLocation.xCoord + 0.5D, this.homeLocation.yCoord + 0.3D, this.homeLocation.zCoord + 0.5D);
-		this.motionX = 0.0D;
-		this.motionY = 0.0D;
-		this.motionZ = 0.0D;
+		if(worldObj.provider.dimensionId != homeLocation.dimensionId)
+		{
+			travelToDimension(homeLocation.dimensionId);
+		}
+
+		setPositionAndUpdate(homeLocation.xCoord+0.5, homeLocation.yCoord+0.3, homeLocation.zCoord+0.5);
+
+		motionX = 0;
+		motionY = 0;
+		motionZ = 0;
 	}
 
 	private boolean canSmelt()
 	{
-		if (this.inventory[28] == null)
-			return false;
-		else
+		if(inventory[28] == null)
 		{
-			ItemStack itemstack = FurnaceRecipes.smelting().getSmeltingResult(this.inventory[28]);
-			if (itemstack == null)
-				return false;
-			else if (this.inventory[30] == null)
-				return true;
-			else if (!this.inventory[30].isItemEqual(itemstack))
-				return false;
-			else
-			{
-				int result = this.inventory[30].stackSize + itemstack.stackSize;
-				return result <= this.getInventoryStackLimit() && result <= itemstack.getMaxStackSize();
-			}
+			return false;
+		}
+		else {
+			ItemStack itemstack = FurnaceRecipes.smelting().getSmeltingResult(inventory[28]);
+			if(itemstack == null) return false;
+			if(inventory[30] == null) return true;
+			if(!inventory[30].isItemEqual(itemstack)) return false;
+			int result = inventory[30].stackSize + itemstack.stackSize;
+			return (result <= getInventoryStackLimit() && result <= itemstack.getMaxStackSize());
 		}
 	}
 
 	public void smeltItem()
 	{
-		if (this.canSmelt())
+		if(canSmelt())
 		{
-			ItemStack itemstack = FurnaceRecipes.smelting().getSmeltingResult(this.inventory[28]);
-			if (this.inventory[30] == null)
-				this.inventory[30] = itemstack.copy();
-			else if (this.inventory[30].isItemEqual(itemstack))
-				this.inventory[30].stackSize += itemstack.stackSize;
+			ItemStack itemstack = FurnaceRecipes.smelting().getSmeltingResult(inventory[28]);
 
-			--this.inventory[28].stackSize;
-			if (this.inventory[28].stackSize <= 0)
-				this.inventory[28] = null;
+			if(inventory[30] == null)
+			{
+				inventory[30] = itemstack.copy();
+			}
+			else if(inventory[30].isItemEqual(itemstack))
+			{
+				inventory[30].stackSize += itemstack.stackSize;
+			}
+
+			inventory[28].stackSize--;
+
+			if(inventory[28].stackSize <= 0)
+			{
+				inventory[28] = null;
+			}
 		}
-
 	}
 
 	public boolean isOnChargepad()
 	{
-		int x = MathHelper.floor_double(this.posX);
-		int y = MathHelper.floor_double(this.posY);
-		int z = MathHelper.floor_double(this.posZ);
-		return this.worldObj.getTileEntity(x, y, z) instanceof TileEntityChargepad;
+		int x = MathHelper.floor_double(posX);
+		int y = MathHelper.floor_double(posY);
+		int z = MathHelper.floor_double(posZ);
+
+		if(worldObj.getTileEntity(x, y, z) instanceof TileEntityChargepad)
+		{
+			return true;
+		}
+
+		return false;
 	}
 
 	// TODO gamerforEA code start
@@ -354,67 +426,83 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	// TODO gamerforEA code end
 
 	@Override
-	public boolean interact(EntityPlayer player)
+	public boolean interact(EntityPlayer entityplayer)
 	{
 		// TODO gamerforEA code start
-		if (!this.canInteractWith(player))
+		if (!this.canInteractWith(entityplayer))
 			return false;
 		// TODO gamerforEA code end
 
-		if (player.isSneaking())
+		if(entityplayer.isSneaking())
 		{
-			ItemStack itemStack = player.getCurrentEquippedItem();
-			if (itemStack != null && itemStack.getItem() instanceof ItemConfigurator)
-			{
-				if (!this.worldObj.isRemote)
-					this.drop();
+			ItemStack itemStack = entityplayer.getCurrentEquippedItem();
 
-				this.setDead();
-				player.swingItem();
+			if(itemStack != null && itemStack.getItem() instanceof ItemConfigurator)
+			{
+				if(!worldObj.isRemote)
+				{
+					drop();
+				}
+
+				setDead();
+
+				entityplayer.swingItem();
 				return true;
 			}
 		}
-		else
-			player.openGui(Mekanism.instance, 21, this.worldObj, this.getEntityId(), 0, 0);
+		else {
+			entityplayer.openGui(Mekanism.instance, 21, worldObj, getEntityId(), 0, 0);
+		}
 
 		return false;
 	}
 
 	public void drop()
 	{
-		EntityItem entityItem = new EntityItem(this.worldObj, this.posX, this.posY + 0.3D, this.posZ, new ItemStack(MekanismItems.Robit));
-		ItemRobit item = (ItemRobit) entityItem.getEntityItem().getItem();
-		item.setEnergy(entityItem.getEntityItem(), this.getEnergy());
-		item.setInventory(this.getInventory(), entityItem.getEntityItem());
-		item.setName(entityItem.getEntityItem(), this.getCommandSenderName());
+		EntityItem entityItem = new EntityItem(worldObj, posX, posY+0.3, posZ, new ItemStack(MekanismItems.Robit));
+
+		ItemRobit item = (ItemRobit)entityItem.getEntityItem().getItem();
+		item.setEnergy(entityItem.getEntityItem(), getEnergy());
+		item.setInventory(getInventory(), entityItem.getEntityItem());
+		item.setName(entityItem.getEntityItem(), getCommandSenderName());
+
 		float k = 0.05F;
-		entityItem.motionX = 0.0D;
-		entityItem.motionY = this.rand.nextGaussian() * k + 0.20000000298023224D;
-		entityItem.motionZ = 0.0D;
-		this.worldObj.spawnEntityInWorld(entityItem);
+		entityItem.motionX = 0;
+		entityItem.motionY = rand.nextGaussian() * k + 0.2F;
+		entityItem.motionZ = 0;
+
+		worldObj.spawnEntityInWorld(entityItem);
 	}
 
 	@Override
 	public void writeEntityToNBT(NBTTagCompound nbtTags)
 	{
 		super.writeEntityToNBT(nbtTags);
-		nbtTags.setDouble("electricityStored", this.getEnergy());
-		nbtTags.setString("name", this.getName());
-		if (this.getOwnerName() != null)
-			nbtTags.setString("owner", this.getOwnerName());
 
-		nbtTags.setBoolean("follow", this.getFollowing());
-		nbtTags.setBoolean("dropPickup", this.getDropPickup());
-		this.homeLocation.write(nbtTags);
+		nbtTags.setDouble("electricityStored", getEnergy());
+
+		nbtTags.setString("name", getName());
+
+		if(getOwnerName() != null)
+		{
+			nbtTags.setString("owner", getOwnerName());
+		}
+
+		nbtTags.setBoolean("follow", getFollowing());
+
+		nbtTags.setBoolean("dropPickup", getDropPickup());
+
+		homeLocation.write(nbtTags);
+
 		NBTTagList tagList = new NBTTagList();
 
-		for (int slotCount = 0; slotCount < this.inventory.length; ++slotCount)
+		for(int slotCount = 0; slotCount < inventory.length; slotCount++)
 		{
-			if (this.inventory[slotCount] != null)
+			if(inventory[slotCount] != null)
 			{
 				NBTTagCompound tagCompound = new NBTTagCompound();
-				tagCompound.setByte("Slot", (byte) slotCount);
-				this.inventory[slotCount].writeToNBT(tagCompound);
+				tagCompound.setByte("Slot", (byte)slotCount);
+				inventory[slotCount].writeToNBT(tagCompound);
 				tagList.appendTag(tagCompound);
 			}
 		}
@@ -430,23 +518,34 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	public void readEntityFromNBT(NBTTagCompound nbtTags)
 	{
 		super.readEntityFromNBT(nbtTags);
-		this.setEnergy(nbtTags.getDouble("electricityStored"));
-		this.setName(nbtTags.getString("name"));
-		if (nbtTags.hasKey("owner"))
-			this.setOwner(nbtTags.getString("owner"));
 
-		this.setFollowing(nbtTags.getBoolean("follow"));
-		this.setDropPickup(nbtTags.getBoolean("dropPickup"));
-		this.homeLocation = Coord4D.read(nbtTags);
-		NBTTagList tagList = nbtTags.getTagList("Items", 10);
-		this.inventory = new ItemStack[this.getSizeInventory()];
+		setEnergy(nbtTags.getDouble("electricityStored"));
 
-		for (int tagCount = 0; tagCount < tagList.tagCount(); ++tagCount)
+		setName(nbtTags.getString("name"));
+
+		if(nbtTags.hasKey("owner"))
 		{
-			NBTTagCompound tagCompound = tagList.getCompoundTagAt(tagCount);
+			setOwner(nbtTags.getString("owner"));
+		}
+
+		setFollowing(nbtTags.getBoolean("follow"));
+
+		setDropPickup(nbtTags.getBoolean("dropPickup"));
+
+		homeLocation = Coord4D.read(nbtTags);
+
+		NBTTagList tagList = nbtTags.getTagList("Items", Constants.NBT.TAG_COMPOUND);
+		inventory = new ItemStack[getSizeInventory()];
+
+		for(int tagCount = 0; tagCount < tagList.tagCount(); tagCount++)
+		{
+			NBTTagCompound tagCompound = (NBTTagCompound)tagList.getCompoundTagAt(tagCount);
 			byte slotID = tagCompound.getByte("Slot");
-			if (slotID >= 0 && slotID < this.inventory.length)
-				this.inventory[slotID] = ItemStack.loadItemStackFromNBT(tagCompound);
+
+			if(slotID >= 0 && slotID < inventory.length)
+			{
+				inventory[slotID] = ItemStack.loadItemStackFromNBT(tagCompound);
+			}
 		}
 
 		// TODO gamerforEA code start
@@ -458,150 +557,157 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	protected void damageEntity(DamageSource damageSource, float amount)
 	{
 		amount = ForgeHooks.onLivingHurt(this, damageSource, amount);
-		if (amount > 0.0F)
+
+		if(amount <= 0)
 		{
-			amount = this.applyArmorCalculations(damageSource, amount);
-			amount = this.applyPotionDamageCalculations(damageSource, amount);
-			float j = this.getHealth();
-			this.setEnergy(Math.max(0.0D, this.getEnergy() - amount * 1000.0F));
-			this.func_110142_aN().func_94547_a(damageSource, j, amount);
+			return;
 		}
+
+		amount = applyArmorCalculations(damageSource, amount);
+		amount = applyPotionDamageCalculations(damageSource, amount);
+		float j = getHealth();
+
+		setEnergy(Math.max(0, getEnergy() - (amount * HP_ENERGY_COST)));
+		func_110142_aN().func_94547_a(damageSource, j, amount);
 	}
 
 	@Override
-	protected void onDeathUpdate()
-	{
-	}
+	protected void onDeathUpdate() {}
 
 	public void setHome(Coord4D home)
 	{
-		this.homeLocation = home;
+		homeLocation = home;
 	}
 
 	@Override
 	public boolean canBePushed()
 	{
-		return this.getEnergy() > 0.0D;
+		return getEnergy() > 0;
 	}
 
 	public double getEnergy()
 	{
-		try
-		{
-			return Double.parseDouble(this.dataWatcher.getWatchableObjectString(12));
-		}
-		catch (Exception var2)
-		{
-			return 0.0D;
+		try {
+			return Double.parseDouble(dataWatcher.getWatchableObjectString(12));
+		} catch(Exception e) {
+			return 0;
 		}
 	}
 
 	public void setEnergy(double energy)
 	{
-		this.dataWatcher.updateObject(12, Double.toString(Math.max(Math.min(energy, this.MAX_ELECTRICITY), 0.0D)));
+		dataWatcher.updateObject(12, Double.toString(Math.max(Math.min(energy, MAX_ELECTRICITY), 0)));
 	}
 
 	public EntityPlayer getOwner()
 	{
-		return this.worldObj.getPlayerEntityByName(this.getOwnerName());
+		return worldObj.getPlayerEntityByName(getOwnerName());
 	}
 
 	public String getOwnerName()
 	{
-		return this.dataWatcher.getWatchableObjectString(13);
+		return dataWatcher.getWatchableObjectString(13);
 	}
 
 	public void setOwner(String username)
 	{
-		this.dataWatcher.updateObject(13, username);
+		dataWatcher.updateObject(13, username);
 	}
 
 	public boolean getFollowing()
 	{
-		return this.dataWatcher.getWatchableObjectByte(14) == 1;
+		return dataWatcher.getWatchableObjectByte(14) == 1;
 	}
 
 	public void setFollowing(boolean follow)
 	{
-		this.dataWatcher.updateObject(14, (byte) (follow ? 1 : 0));
+		dataWatcher.updateObject(14, follow ? (byte)1 : (byte)0);
 	}
 
 	public String getName()
 	{
-		return this.dataWatcher.getWatchableObjectString(15);
+		return dataWatcher.getWatchableObjectString(15);
 	}
 
 	public void setName(String name)
 	{
-		this.dataWatcher.updateObject(15, name);
+		dataWatcher.updateObject(15, name);
 	}
 
 	public boolean getDropPickup()
 	{
-		return this.dataWatcher.getWatchableObjectByte(16) == 1;
+		return dataWatcher.getWatchableObjectByte(16) == 1;
 	}
 
 	public void setDropPickup(boolean pickup)
 	{
-		this.dataWatcher.updateObject(16, (byte) (pickup ? 1 : 0));
+		dataWatcher.updateObject(16, pickup ? (byte)1 : (byte)0);
 	}
 
 	@Override
 	public int getSizeInventory()
 	{
-		return this.inventory.length;
+		return inventory.length;
 	}
 
 	@Override
 	public ItemStack getStackInSlot(int slotID)
 	{
-		return this.inventory[slotID];
+		return inventory[slotID];
 	}
 
 	@Override
 	public ItemStack decrStackSize(int slotID, int amount)
 	{
-		if (this.getStackInSlot(slotID) != null)
+		if(getStackInSlot(slotID) != null)
 		{
-			if (this.getStackInSlot(slotID).stackSize <= amount)
+			ItemStack tempStack;
+
+			if(getStackInSlot(slotID).stackSize <= amount)
 			{
-				ItemStack tempStack = this.getStackInSlot(slotID);
-				this.setInventorySlotContents(slotID, null);
+				tempStack = getStackInSlot(slotID);
+				setInventorySlotContents(slotID, null);
 				return tempStack;
 			}
-			else
-			{
-				ItemStack tempStack = this.getStackInSlot(slotID).splitStack(amount);
-				if (this.getStackInSlot(slotID).stackSize == 0)
-					this.setInventorySlotContents(slotID, null);
+			else {
+				tempStack = getStackInSlot(slotID).splitStack(amount);
+
+				if(getStackInSlot(slotID).stackSize == 0)
+				{
+					setInventorySlotContents(slotID, null);
+				}
 
 				return tempStack;
 			}
 		}
-		else
+		else {
 			return null;
+		}
 	}
 
 	@Override
 	public ItemStack getStackInSlotOnClosing(int slotID)
 	{
-		if (this.getStackInSlot(slotID) != null)
+		if(getStackInSlot(slotID) != null)
 		{
-			ItemStack tempStack = this.getStackInSlot(slotID);
-			this.setInventorySlotContents(slotID, null);
+			ItemStack tempStack = getStackInSlot(slotID);
+			setInventorySlotContents(slotID, null);
 			return tempStack;
 		}
-		else
+		else {
 			return null;
+		}
 	}
 
 	@Override
 	public void setInventorySlotContents(int slotID, ItemStack itemstack)
 	{
-		this.inventory[slotID] = itemstack;
-		if (itemstack != null && itemstack.stackSize > this.getInventoryStackLimit())
-			itemstack.stackSize = this.getInventoryStackLimit();
+		inventory[slotID] = itemstack;
 
+		if(itemstack != null && itemstack.stackSize > getInventoryStackLimit())
+		{
+			itemstack.stackSize = getInventoryStackLimit();
+		}
 	}
 
 	@Override
@@ -609,11 +715,11 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	{
 		return "Robit";
 	}
-
+	
 	@Override
 	public boolean hasCustomInventoryName()
 	{
-		return true;
+	    return true;
 	}
 
 	@Override
@@ -623,9 +729,7 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	}
 
 	@Override
-	public void markDirty()
-	{
-	}
+	public void markDirty() {}
 
 	@Override
 	public boolean isUseableByPlayer(EntityPlayer entityplayer)
@@ -634,14 +738,10 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	}
 
 	@Override
-	public void openInventory()
-	{
-	}
+	public void openInventory() {}
 
 	@Override
-	public void closeInventory()
-	{
-	}
+	public void closeInventory() {}
 
 	@Override
 	public boolean isItemValidForSlot(int i, ItemStack itemstack)
@@ -652,18 +752,22 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	@Override
 	public void setInventory(NBTTagList nbtTags, Object... data)
 	{
-		if (nbtTags != null && nbtTags.tagCount() != 0)
+		if(nbtTags == null || nbtTags.tagCount() == 0)
 		{
-			this.inventory = new ItemStack[this.getSizeInventory()];
+			return;
+		}
 
-			for (int slots = 0; slots < nbtTags.tagCount(); ++slots)
+		inventory = new ItemStack[getSizeInventory()];
+
+		for(int slots = 0; slots < nbtTags.tagCount(); slots++)
+		{
+			NBTTagCompound tagCompound = (NBTTagCompound)nbtTags.getCompoundTagAt(slots);
+			byte slotID = tagCompound.getByte("Slot");
+
+			if(slotID >= 0 && slotID < inventory.length)
 			{
-				NBTTagCompound tagCompound = nbtTags.getCompoundTagAt(slots);
-				byte slotID = tagCompound.getByte("Slot");
-				if (slotID >= 0 && slotID < this.inventory.length)
-					this.inventory[slotID] = ItemStack.loadItemStackFromNBT(tagCompound);
+				inventory[slotID] = ItemStack.loadItemStackFromNBT(tagCompound);
 			}
-
 		}
 	}
 
@@ -672,13 +776,13 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	{
 		NBTTagList tagList = new NBTTagList();
 
-		for (int slots = 0; slots < this.inventory.length; ++slots)
+		for(int slots = 0; slots < inventory.length; slots++)
 		{
-			if (this.inventory[slots] != null)
+			if(inventory[slots] != null)
 			{
 				NBTTagCompound tagCompound = new NBTTagCompound();
-				tagCompound.setByte("Slot", (byte) slots);
-				this.inventory[slots].writeToNBT(tagCompound);
+				tagCompound.setByte("Slot", (byte)slots);
+				inventory[slots].writeToNBT(tagCompound);
 				tagList.appendTag(tagCompound);
 			}
 		}
@@ -687,9 +791,9 @@ public class EntityRobit extends EntityCreature implements IInventory, ISustaine
 	}
 
 	@Override
-	public String getCommandSenderName()
+    public String getCommandSenderName()
 	{
-		return this.getName().isEmpty() ? "Robit" : this.getName();
+		return getName().isEmpty() ? "Robit" : getName();
 	}
 
 	@Override

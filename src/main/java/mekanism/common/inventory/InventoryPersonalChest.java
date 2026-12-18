@@ -15,6 +15,7 @@ public class InventoryPersonalChest extends InventoryBasic
 {
 	public EntityPlayer entityPlayer;
 	public ItemStack itemStack;
+
 	public boolean reading;
 
 	// TODO gamerforEA code start
@@ -47,107 +48,124 @@ public class InventoryPersonalChest extends InventoryBasic
 	public InventoryPersonalChest(EntityPlayer player)
 	{
 		super("PersonalChest", false, 55);
-		this.entityPlayer = player;
+		entityPlayer = player;
 
 		// TODO gamerforEA code start
-		this.stack = this.getStack();
-		if (this.stack != null && this.stack.getItem() instanceof ItemBlockMachine && BlockMachine.MachineType.get(this.stack) == BlockMachine.MachineType.PERSONAL_CHEST)
+		stack = getStack();
+		if (stack != null && stack.getItem() instanceof ItemBlockMachine && BlockMachine.MachineType.get(stack) == BlockMachine.MachineType.PERSONAL_CHEST)
 		{
-			if (!this.stack.hasTagCompound())
-				this.stack.setTagCompound(new NBTTagCompound());
-			NBTTagCompound nbt = this.stack.getTagCompound();
+			if (!stack.hasTagCompound())
+				stack.setTagCompound(new NBTTagCompound());
+			NBTTagCompound nbt = stack.getTagCompound();
 			if (!nbt.hasKey(NBT_KEY_UID))
 				nbt.setString(NBT_KEY_UID, UUID.randomUUID().toString());
 		}
 		// TODO gamerforEA code end
 
-		this.read();
+		read();
 	}
 
 	public InventoryPersonalChest(ItemStack stack)
 	{
 		super("PersonalChest", false, 55);
-		this.itemStack = stack;
+		itemStack = stack;
 
 		// TODO gamerforEA code start
 		this.stack = stack;
 		// TODO gamerforEA code end
 
-		this.read();
+		read();
 	}
 
 	@Override
 	public void markDirty()
 	{
 		super.markDirty();
-		if (!this.reading)
-			this.write();
 
+		if(!reading)
+		{
+			write();
+		}
 	}
 
 	@Override
 	public void openInventory()
 	{
-		this.read();
+		read();
 	}
 
 	@Override
 	public void closeInventory()
 	{
-		this.write();
+		write();
 	}
 
 	public void write()
 	{
 		// TODO gamerforEA code start
-		if (!this.isUseableByPlayer(this.entityPlayer))
+		if (!isUseableByPlayer(entityPlayer))
 			return;
 		// TODO gamerforEA code end
 
 		NBTTagList tagList = new NBTTagList();
 
-		for (int slotCount = 0; slotCount < this.getSizeInventory(); ++slotCount)
+		for(int slotCount = 0; slotCount < getSizeInventory(); slotCount++)
 		{
-			if (this.getStackInSlot(slotCount) != null)
+			if(getStackInSlot(slotCount) != null)
 			{
 				NBTTagCompound tagCompound = new NBTTagCompound();
-				tagCompound.setByte("Slot", (byte) slotCount);
-				this.getStackInSlot(slotCount).writeToNBT(tagCompound);
+				tagCompound.setByte("Slot", (byte)slotCount);
+				getStackInSlot(slotCount).writeToNBT(tagCompound);
 				tagList.appendTag(tagCompound);
 			}
 		}
 
-		if (this.getStack() != null)
-			((ISustainedInventory) this.getStack().getItem()).setInventory(tagList, this.getStack());
-
+		if(getStack() != null)
+		{
+			if (getStack().getItem() instanceof ISustainedInventory) {
+                            ((ISustainedInventory)getStack().getItem()).setInventory(tagList, getStack());
+                        } else {
+                            System.out.println("Avoiding a server crash as : " + getStack().getItem().getClass().getName() + " is not a sustained inventory.");
+                        }
+		}
 	}
 
 	public void read()
 	{
 		// TODO gamerforEA code start
-		if (!this.isUseableByPlayer(this.entityPlayer))
+		if (!isUseableByPlayer(entityPlayer))
 			return;
 		// TODO gamerforEA code end
 
-		if (!this.reading)
+		if(reading)
 		{
-			this.reading = true;
-			NBTTagList tagList = ((ISustainedInventory) this.getStack().getItem()).getInventory(this.getStack());
-			if (tagList != null)
-				for (int tagCount = 0; tagCount < tagList.tagCount(); ++tagCount)
-				{
-					NBTTagCompound tagCompound = tagList.getCompoundTagAt(tagCount);
-					byte slotID = tagCompound.getByte("Slot");
-					if (slotID >= 0 && slotID < this.getSizeInventory())
-						this.setInventorySlotContents(slotID, ItemStack.loadItemStackFromNBT(tagCompound));
-				}
-
-			this.reading = false;
+			return;
 		}
+
+                if (getStack() != null && !(getStack().getItem() instanceof ISustainedInventory)) return;
+		reading = true;
+
+		NBTTagList tagList = ((ISustainedInventory)getStack().getItem()).getInventory(getStack());
+
+		if(tagList != null)
+		{
+			for(int tagCount = 0; tagCount < tagList.tagCount(); tagCount++)
+			{
+				NBTTagCompound tagCompound = (NBTTagCompound)tagList.getCompoundTagAt(tagCount);
+				byte slotID = tagCompound.getByte("Slot");
+
+				if(slotID >= 0 && slotID < getSizeInventory())
+				{
+					setInventorySlotContents(slotID, ItemStack.loadItemStackFromNBT(tagCompound));
+				}
+			}
+		}
+
+		reading = false;
 	}
 
 	public ItemStack getStack()
 	{
-		return this.itemStack != null ? this.itemStack : this.entityPlayer.getCurrentEquippedItem();
+		return itemStack != null ? itemStack : entityPlayer.getCurrentEquippedItem();
 	}
 }

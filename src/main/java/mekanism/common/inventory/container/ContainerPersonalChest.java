@@ -1,7 +1,8 @@
 package mekanism.common.inventory.container;
 
 import invtweaks.api.container.ChestContainer;
-import mekanism.common.block.BlockMachine;
+import mekanism.common.block.BlockMachine.MachineType;
+import mekanism.common.inventory.InventoryPersonalChest;
 import mekanism.common.inventory.slot.SlotPersonalChest;
 import mekanism.common.tile.TileEntityPersonalChest;
 import net.minecraft.entity.player.EntityPlayer;
@@ -11,43 +12,49 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 
-@ChestContainer(isLargeChest = true)
+@ChestContainer(isLargeChest=true)
 public class ContainerPersonalChest extends Container
 {
 	private TileEntityPersonalChest tileEntity;
 	private IInventory itemInventory;
 	private boolean isBlock;
+	private int slot;
 
 	// TODO gamerforEA code start
 	private final int itemStackSlot;
 	// TODO gamerforEA code end
 
-	public ContainerPersonalChest(InventoryPlayer inventory, TileEntityPersonalChest tentity, IInventory inv, boolean b)
+	public ContainerPersonalChest(InventoryPlayer inventory, TileEntityPersonalChest tentity, IInventory inv, boolean b, int i)
 	{
-		this.tileEntity = tentity;
-		this.itemInventory = inv;
-		this.isBlock = b;
-		if (this.isBlock)
-		{
-			this.tileEntity.open(inventory.player);
-			this.tileEntity.openInventory();
-		}
-		else
-			this.itemInventory.openInventory();
+		tileEntity = tentity;
+		itemInventory = inv;
+		isBlock = b;
+		slot = i;
 
-		for (int slotY = 0; slotY < 6; ++slotY)
+		if(isBlock)
 		{
-			for (int slotX = 0; slotX < 9; ++slotX)
+			tileEntity.open(inventory.player);
+			tileEntity.openInventory();
+		}
+		else {
+			itemInventory.openInventory();
+		}
+
+		for(int slotY = 0; slotY < 6; slotY++)
+		{
+			for(int slotX = 0; slotX < 9; slotX++)
 			{
-				this.addSlotToContainer(new SlotPersonalChest(this.getInv(), slotX + slotY * 9, 8 + slotX * 18, 26 + slotY * 18));
+				addSlotToContainer(new SlotPersonalChest(getInv(), slotX + slotY * 9, 8 + slotX * 18, 26 + slotY * 18));
 			}
 		}
 
-		for (int slotX = 0; slotX < 3; ++slotX)
+		int slotX;
+
+		for(slotX = 0; slotX < 3; ++slotX)
 		{
-			for (int slotY = 0; slotY < 9; ++slotY)
+			for(int slotY = 0; slotY < 9; ++slotY)
 			{
-				this.addSlotToContainer(new SlotPersonalChest(inventory, slotY + slotX * 9 + 9, 8 + slotY * 18, 148 + slotX * 18));
+				addSlotToContainer(new SlotPersonalChest(inventory, slotY + slotX * 9 + 9, 8 + slotY * 18, 148 + slotX * 18));
 			}
 		}
 
@@ -56,13 +63,15 @@ public class ContainerPersonalChest extends Container
 		int slotNumber = -1;
 		// TODO gamerforEA code end
 
-		for (int slotX = 0; slotX < 9; ++slotX)
+		for(slotX = 0; slotX < 9; ++slotX)
 		{
-			Slot slot = this.addSlotToContainer(new SlotPersonalChest(inventory, slotX, 8 + slotX * 18, 206));
+			Slot hotbarSlot = addSlotToContainer(new SlotPersonalChest(inventory, slotX, 8 + slotX * 18, 206));
 
 			// TODO gamerforEA code start
-			if (slot.getSlotIndex() == currentSlot)
-				slotNumber = slot.slotNumber;
+			if(hotbarSlot.getSlotIndex() == currentSlot)
+			{
+				slotNumber = hotbarSlot.slotNumber;
+			}
 			// TODO gamerforEA code end
 		}
 
@@ -73,29 +82,45 @@ public class ContainerPersonalChest extends Container
 
 	public IInventory getInv()
 	{
-		return this.isBlock ? this.tileEntity : this.itemInventory;
+		if(isBlock)
+		{
+			return tileEntity;
+		}
+		else {
+			return itemInventory;
+		}
 	}
 
 	@Override
 	public void onContainerClosed(EntityPlayer entityplayer)
 	{
 		super.onContainerClosed(entityplayer);
-		if (this.isBlock)
+
+		if(isBlock)
 		{
-			this.tileEntity.close(entityplayer);
-			this.tileEntity.closeInventory();
+			tileEntity.close(entityplayer);
+			tileEntity.closeInventory();
 		}
-		else
-			this.itemInventory.closeInventory();
+		else {
+			itemInventory.closeInventory();
+		}
 	}
 
 	@Override
-	public boolean canInteractWith(EntityPlayer player)
+	public boolean canInteractWith(EntityPlayer entityplayer)
 	{
-		// TODO gamerforEA code replace, old code:
-		// return !this.isBlock || this.tileEntity.isUseableByPlayer(player);
-		return this.isBlock ? this.tileEntity.isUseableByPlayer(player) : this.itemInventory.isUseableByPlayer(player);
-		// TODO gamerforEA code end
+		if(isBlock) {
+			return tileEntity.isUseableByPlayer(entityplayer);
+		} else {
+			if (slot == entityplayer.inventory.currentItem && itemInventory instanceof InventoryPersonalChest) {
+				ItemStack currentHeldItem = entityplayer.getHeldItem();
+				ItemStack stack = ((InventoryPersonalChest) itemInventory).getStack();
+
+				if (stack != null)
+					return stack == currentHeldItem;
+			}
+		}
+		return false;
 	}
 
 	@Override
@@ -109,26 +134,37 @@ public class ContainerPersonalChest extends Container
 		// TODO gamerforEA code end
 
 		ItemStack stack = null;
-		Slot currentSlot = (Slot) this.inventorySlots.get(slotID);
-		if (currentSlot != null && currentSlot.getHasStack())
+		Slot currentSlot = (Slot)inventorySlots.get(slotID);
+
+		if(currentSlot != null && currentSlot.getHasStack())
 		{
 			ItemStack slotStack = currentSlot.getStack();
 			stack = slotStack.copy();
-			if (slotID < 54)
+
+			if(slotID < 54)
 			{
-				if (!this.mergeItemStack(slotStack, 54, this.inventorySlots.size(), true))
+				if(!mergeItemStack(slotStack, 54, inventorySlots.size(), true))
+				{
 					return null;
+				}
 			}
-			else if (!this.mergeItemStack(slotStack, 0, 54, false))
+			else if(!mergeItemStack(slotStack, 0, 54, false))
+			{
 				return null;
+			}
 
-			if (slotStack.stackSize == 0)
-				currentSlot.putStack(null);
-			else
+			if(slotStack.stackSize == 0)
+			{
+				currentSlot.putStack((ItemStack)null);
+			}
+			else {
 				currentSlot.onSlotChanged();
+			}
 
-			if (slotStack.stackSize == stack.stackSize)
+			if(slotStack.stackSize == stack.stackSize)
+			{
 				return null;
+			}
 
 			currentSlot.onPickupFromSlot(player, slotStack);
 		}
@@ -148,11 +184,14 @@ public class ContainerPersonalChest extends Container
 			return null;
 		// TODO gamerforEA code end
 
-		if (modifier == 2 && destSlot >= 0 && destSlot < 9)
+		if(modifier == 2 && destSlot >= 0 && destSlot < 9)
 		{
 			ItemStack itemStack = player.inventory.getStackInSlot(destSlot);
-			if (BlockMachine.MachineType.get(itemStack) == BlockMachine.MachineType.PERSONAL_CHEST)
+
+			if(itemStack != null && MachineType.get(itemStack) == MachineType.PERSONAL_CHEST)
+			{
 				return null;
+			}
 		}
 
 		return super.slotClick(slotNumber, destSlot, modifier, player);

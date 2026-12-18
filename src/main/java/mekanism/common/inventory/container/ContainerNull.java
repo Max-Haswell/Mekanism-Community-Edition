@@ -6,7 +6,7 @@ import net.minecraft.inventory.Container;
 
 public class ContainerNull extends Container
 {
-	private TileEntityContainerBlock tileEntity;
+	protected TileEntityContainerBlock tileEntity;
 
 	// TODO gamerforEA code start
 	public TileEntityContainerBlock getTileEntity()
@@ -17,44 +17,42 @@ public class ContainerNull extends Container
 
 	public ContainerNull(EntityPlayer player, TileEntityContainerBlock tile)
 	{
-		this.tileEntity = tile;
+		tileEntity = tile;
 
-		if (this.tileEntity != null)
+		if(tileEntity != null)
 		{
-			this.tileEntity.open(player);
-			this.tileEntity.openInventory();
+			tileEntity.open(player);
+			tileEntity.openInventory();
 		}
 	}
-
+	
 	public ContainerNull(TileEntityContainerBlock tile)
 	{
-		this.tileEntity = tile;
+		tileEntity = tile;
 	}
-
-	public ContainerNull()
-	{
-	}
+	
+	public ContainerNull() {}
 
 	@Override
 	public void onContainerClosed(EntityPlayer entityplayer)
 	{
 		super.onContainerClosed(entityplayer);
 
-		if (this.tileEntity != null)
+		if(tileEntity != null)
 		{
-			this.tileEntity.close(entityplayer);
-			this.tileEntity.closeInventory();
+			tileEntity.close(entityplayer);
+			tileEntity.closeInventory();
 		}
 	}
 
 	@Override
 	public boolean canInteractWith(EntityPlayer entityplayer)
 	{
-		if (this.tileEntity != null)
+		if(tileEntity != null)
 		{
-			return this.tileEntity.isUseableByPlayer(entityplayer);
+			return tileEntity.isUseableByPlayer(entityplayer);
 		}
-
+		
 		return true;
 	}
 }

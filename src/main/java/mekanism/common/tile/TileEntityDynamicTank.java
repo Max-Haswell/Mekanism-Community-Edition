@@ -9,16 +9,21 @@ import java.util.Set;
 import mekanism.api.Coord4D;
 import mekanism.api.Range4D;
 import mekanism.common.Mekanism;
+import mekanism.common.PacketHandler;
 import mekanism.common.base.IFluidContainerManager;
 import mekanism.common.block.BlockBasic;
+import mekanism.common.content.tank.DynamicTankChemicalHooks;
+import mekanism.common.content.tank.DynamicTankChemicalStack;
 import mekanism.common.content.tank.SynchronizedTankData;
 import mekanism.common.content.tank.SynchronizedTankData.ValveData;
 import mekanism.common.content.tank.TankCache;
 import mekanism.common.content.tank.TankUpdateProtocol;
+import mekanism.common.integration.IComputerIntegration;
 import mekanism.common.multiblock.MultiblockManager;
 import mekanism.common.network.PacketTileEntity.TileEntityMessage;
 import mekanism.common.util.FluidContainerUtils;
 import mekanism.common.util.FluidContainerUtils.ContainerEditMode;
+import mekanism.common.util.LangUtils;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -28,13 +33,18 @@ import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidContainerItem;
 
-public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTankData> implements IFluidContainerManager
+public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTankData> implements IFluidContainerManager, IComputerIntegration
 {
+	private static final String[] COMPUTER_METHODS = {"getAmount", "getCapacity", "getLiquidType", "getCapacityInMillibuckets"};
+
 	/** A client-sided set of valves on this tank's structure that are currently active, used on the client for rendering fluids. */
 	public Set<ValveData> valveViewing = new HashSet<ValveData>();
 
 	/** The capacity this tank has on the client-side. */
 	public int clientCapacity;
+
+	/** Chemical capacity remains long-backed on the client. */
+	public long clientChemicalCapacity;
 
 	public float prevScale;
 
@@ -58,7 +68,7 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 		{
 			if(structure != null && clientHasStructure && isRendering)
 			{
-				float targetScale = (float)(structure.fluidStored != null ? structure.fluidStored.amount : 0)/clientCapacity;
+				float targetScale = getActiveScale();
 				
 				if(Math.abs(prevScale - targetScale) > 0.01)
 				{
@@ -91,6 +101,18 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 					structure.fluidStored = null;
 					markDirty();
 				}
+
+				if(structure.chemicalStored != null && structure.chemicalStored.amount <= 0)
+				{
+					structure.chemicalStored = null;
+					markDirty();
+				}
+
+				if(structure.fluidStored != null && structure.chemicalStored != null)
+				{
+					structure.chemicalStored = null;
+					markDirty();
+				}
 				
 				if(isRendering)
 				{
@@ -116,7 +138,8 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 						sendPacketToRenderer();
 					}
 					
-					structure.prevFluid = structure.prevFluid != null ? structure.fluidStored.copy() : null;
+					structure.prevFluid = structure.fluidStored != null ? structure.fluidStored.copy() : null;
+					structure.prevChemical = structure.chemicalStored != null ? structure.chemicalStored.copy() : null;
 					
 					manageInventory();
 				}
@@ -126,6 +149,19 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 
 	public void manageInventory()
 	{
+		if(structure.chemicalStored != null || DynamicTankChemicalHooks.isChemicalContainer(structure.inventory[0]))
+		{
+			if(DynamicTankChemicalHooks.manageInventory(this, structure))
+			{
+				Mekanism.packetHandler.sendToReceivers(new TileEntityMessage(Coord4D.get(this), getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
+			}
+
+			if(structure.chemicalStored != null)
+			{
+				return;
+			}
+		}
+
 		int needed = (structure.volume*TankUpdateProtocol.FLUID_PER_TANK)-(structure.fluidStored != null ? structure.fluidStored.amount : 0);
 
 		if(structure.inventory[0] != null)
@@ -137,25 +173,27 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 					//Pa4ok
 					//copied fix by GamerForEA from mekanism.common.tile.TileEntityFluidTank
 					//structure.fluidStored = FluidContainerUtils.handleContainerItemFill(this, structure.inventory, structure.fluidStored, 0, 1);
-					ItemStack prevStack = this.inventory[0];
-					if (prevStack.stackSize > 1)
+					ItemStack prevStack = structure.inventory[0];
+					if(prevStack.stackSize > 1)
 					{
 						prevStack = prevStack.copy();
-						this.inventory[0].stackSize = 1;
+						structure.inventory[0].stackSize = 1;
 					}
-					
+
 					structure.fluidStored = FluidContainerUtils.handleContainerItemFill(this, structure.inventory, structure.fluidStored, 0, 1);
 
-					if (prevStack.stackSize > 1)
+					if(prevStack.stackSize > 1)
 					{
-						ItemStack newStack = this.inventory[0];
-						if (newStack == null || newStack.stackSize <= 0)
+						ItemStack newStack = structure.inventory[0];
+						if(newStack == null || newStack.stackSize <= 0)
 						{
-							this.inventory[0] = prevStack;
+							structure.inventory[0] = prevStack;
 							prevStack.stackSize--;
 						}
 						else
-							this.worldObj.spawnEntityInWorld(new EntityItem(this.worldObj, this.xCoord, this.yCoord + 0.5, this.zCoord, newStack.copy()));
+						{
+							worldObj.spawnEntityInWorld(new EntityItem(worldObj, xCoord, yCoord + 0.5, zCoord, newStack.copy()));
+						}
 					}
 					//
 				}
@@ -184,13 +222,15 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 	{
 		if(!player.isSneaking() && structure != null)
 		{
-			if(!BlockBasic.manageInventory(player, this))
+			ItemStack held = player.getCurrentEquippedItem();
+			if(!BlockBasic.manageInventory(player, this) && !DynamicTankChemicalHooks.manageHeldItem(player, this, held))
 			{
 				Mekanism.packetHandler.sendToReceivers(new TileEntityMessage(Coord4D.get(this), getNetworkedData(new ArrayList())), new Range4D(Coord4D.get(this)));
 				player.openGui(Mekanism.instance, 18, worldObj, xCoord, yCoord, zCoord);
 			}
 			else {
 				player.inventory.markDirty();
+				player.openContainer.detectAndSendChanges();
 				sendPacketToRenderer();
 			}
 
@@ -232,6 +272,9 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 		if(structure != null)
 		{
 			data.add(structure.volume*TankUpdateProtocol.FLUID_PER_TANK);
+			long chemicalCapacity = DynamicTankChemicalHooks.getCapacity(structure.volume);
+			data.add((int)(chemicalCapacity >>> 32));
+			data.add((int)chemicalCapacity);
 			data.add(structure.editMode.ordinal());
 			
 			if(structure.fluidStored != null)
@@ -239,6 +282,14 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 				data.add(1);
 				data.add(structure.fluidStored.getFluidID());
 				data.add(structure.fluidStored.amount);
+			}
+			else if(structure.chemicalStored != null)
+			{
+				data.add(2);
+				data.add(structure.chemicalStored.kind);
+				data.add(structure.chemicalStored.registryName);
+				data.add((int)(structure.chemicalStored.amount >>> 32));
+				data.add((int)structure.chemicalStored.amount);
 			}
 			else {
 				data.add(0);
@@ -279,14 +330,29 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 			if(clientHasStructure)
 			{
 				clientCapacity = dataStream.readInt();
-				structure.editMode = ContainerEditMode.values()[dataStream.readInt()];
+				clientChemicalCapacity = readLong(dataStream);
+				int mode = dataStream.readInt();
+				structure.editMode = mode >= 0 && mode < ContainerEditMode.values().length ? ContainerEditMode.values()[mode] : ContainerEditMode.BOTH;
 				
-				if(dataStream.readInt() == 1)
+				int contentType = dataStream.readInt();
+				if(contentType == 1)
 				{
-					structure.fluidStored = new FluidStack(FluidRegistry.getFluid(dataStream.readInt()), dataStream.readInt());
+					int fluidId = dataStream.readInt();
+					int amount = dataStream.readInt();
+					structure.fluidStored = FluidRegistry.getFluid(fluidId) != null && amount > 0 ? new FluidStack(FluidRegistry.getFluid(fluidId), Math.min(amount, clientCapacity)) : null;
+					structure.chemicalStored = null;
+				}
+				else if(contentType == 2)
+				{
+					String kind = PacketHandler.readString(dataStream);
+					String name = PacketHandler.readString(dataStream);
+					long amount = readLong(dataStream);
+					structure.fluidStored = null;
+					structure.chemicalStored = DynamicTankChemicalStack.isValidId(kind) && DynamicTankChemicalStack.isValidId(name) && amount > 0 ? new DynamicTankChemicalStack(kind, name, Math.min(amount, clientChemicalCapacity)) : null;
 				}
 				else {
 					structure.fluidStored = null;
+					structure.chemicalStored = null;
 				}
 	
 				if(isRendering)
@@ -317,12 +383,39 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 
 	public int getScaledFluidLevel(long i)
 	{
-		if(clientCapacity == 0 || structure.fluidStored == null)
+		if(structure == null)
 		{
 			return 0;
 		}
 
-		return (int)(structure.fluidStored.amount*i / clientCapacity);
+		if(structure.chemicalStored != null)
+		{
+			return clientChemicalCapacity <= 0 ? 0 : (int)(structure.chemicalStored.amount*i/clientChemicalCapacity);
+		}
+
+		return clientCapacity <= 0 || structure.fluidStored == null ? 0 : (int)(structure.fluidStored.amount*i/clientCapacity);
+	}
+
+	public float getActiveScale()
+	{
+		if(structure == null)
+		{
+			return 0;
+		}
+
+		if(structure.chemicalStored != null)
+		{
+			long capacity = worldObj != null && worldObj.isRemote ? clientChemicalCapacity : DynamicTankChemicalHooks.getCapacity(structure.volume);
+			return capacity <= 0 ? 0 : (float)(structure.chemicalStored.amount/(double)capacity);
+		}
+
+		int capacity = worldObj != null && worldObj.isRemote ? clientCapacity : structure.volume*TankUpdateProtocol.FLUID_PER_TANK;
+		return capacity <= 0 || structure.fluidStored == null ? 0 : (float)structure.fluidStored.amount/capacity;
+	}
+
+	private static long readLong(ByteBuf dataStream)
+	{
+		return ((long)dataStream.readInt() << 32) | (dataStream.readInt() & 0xFFFFFFFFL);
 	}
 
 	@Override
@@ -345,5 +438,40 @@ public class TileEntityDynamicTank extends TileEntityMultiblock<SynchronizedTank
 		}
 		
 		structure.editMode = mode;
+	}
+	@Override
+	public int getInventoryStackLimit()
+	{
+		return 1;
+	}
+
+	@Override
+	public String[] getMethods()
+	{
+		return COMPUTER_METHODS;
+	}
+
+	@Override
+	public Object[] invoke(int method, Object[] arguments) throws NoSuchMethodException
+	{
+		SynchronizedTankData tank = structure;
+		int volume = tank == null ? 0 : tank.volume;
+		FluidStack fluid = tank == null ? null : tank.fluidStored;
+		DynamicTankChemicalStack chemical = tank == null ? null : tank.chemicalStored;
+		switch (method)
+		{
+			case 0:
+				long fluidAmount = fluid == null ? 0 : fluid.amount;
+				return new Object[] {chemical == null ? fluidAmount : chemical.amount};
+			case 1:
+				// Existing 1.12.2 scripts use getCapacity() as the tank's volume in blocks.
+				return new Object[] {volume};
+			case 2:
+				return new Object[] {chemical == null ? LangUtils.localizeFluidStack(fluid) : DynamicTankChemicalHooks.getDisplayName(chemical)};
+			case 3:
+				return new Object[] {chemical == null ? (long)volume * TankUpdateProtocol.FLUID_PER_TANK : DynamicTankChemicalHooks.getCapacity(volume)};
+			default:
+				throw new NoSuchMethodException("Unknown Dynamic Tank method: " + method);
+		}
 	}
 }
