@@ -1,9 +1,23 @@
 // Mekanism Community Edition 1.7.10-9.10.53 + серверный патч (gamerforea / Pa4ok / radioegor146)
 //
+// ДВА ВАРИАНТА СБОРКИ:
+//   ./gradlew build
+//       → build/libs/Mekanism-1.7.10-9.10.53-patch1-server.jar
+//         ТРЕБУЕТ EventHelper (в @Mod dependencies: required-after:EventHelper,
+//         в mcmod.info: зависимость EventHelper) — на сервере работают все фиксы.
+//   ./gradlew build -Pclient
+//       → build/libs/Mekanism-1.7.10-9.10.53-patch1-client.jar
+//         EventHelper НЕ требуется: mcmod.info очищается от зависимости,
+//         @Mod dependencies переводится в after:EventHelper (патч Utf8-константы
+//         в Mekanism.class), а в джар встраиваются заглушки
+//         com.gamerforea.eventhelper.* (src/stub/java) — все проверки EventHelper
+//         на клиенте отключены (cantBreak/cantDamage = false, чёрные списки пусты).
+//
 // ТРЕБОВАНИЯ К СБОРКЕ:
-//   * JDK 8 (ForgeGradle 1.2 и Gradle 2.0 из wrapper'а не работают на JDK 9+)
-//   * доступ к https://maven.minecraftforge.net (ForgeGradle 1.2-SNAPSHOT)
-//   * доступ к https://repo1.maven.org/maven2/ (транзитивные зависимости сборки)
+//   * JDK 8
+//   * Gradle 4.4.1+ (в wrapper'е 5.6.4) — фор ForgeGradle 1.2 (anatawa12)
+//   * доступ к https://maven.minecraftforge.net, https://repo1.maven.org,
+//     https://services.gradle.org (дистрибутив Gradle)
 //   * все dev-джары зависимостей лежат в lib/ (flatDir)
 //
 // РЕЗУЛЬТАТ: jar содержит ВСЕ классы Mekanism.Community.Edition-v9.10.53-ALL.jar
@@ -14,19 +28,20 @@ buildscript {
 		maven {
 			// старый адрес files.minecraftforge.net/maven больше не работает
 			name = "forge"
-			url = "https://maven.minecraftforge.net"
+			url = "https://maven.minecraftforge.net/"
 		}
 		maven {
 			name = "central"
 			url = "https://repo1.maven.org/maven2/"
 		}
-		maven {
-			name = "sonatype"
-			url = "https://oss.sonatype.org/content/repositories/snapshots/"
-		}
 	}
 	dependencies {
-		classpath 'net.minecraftforge.gradle:ForgeGradle:1.2-SNAPSHOT'
+		// форк ForgeGradle 1.2 (anatawa12): живые ссылки на MCP-маппинги и ассеты Mojang,
+		// поддержка Gradle 4.4.1+; официальный net.minecraftforge.gradle:ForgeGradle:1.2-SNAPSHOT
+		// больше не скачивается (мёртвые зеркала mcpbot)
+		classpath ('com.anatawa12.forge:ForgeGradle:1.2-1.1.+') {
+			changing = true
+		}
 	}
 }
 
@@ -40,8 +55,11 @@ apply plugin: 'forge'
 
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 
+// вариант сборки: -Pclient → клиентская (EventHelper не требуется), иначе серверная
+def clientBuild = project.hasProperty('client')
+
 // версия патча; базовый джар Mekanism Community Edition в lib имеет версию 9.10.53
-version = "1.7.10-9.10.53-patch1"
+version = clientBuild ? "1.7.10-9.10.53-patch1-client" : "1.7.10-9.10.53-patch1-server"
 group = "mekanism"
 archivesBaseName = "Mekanism"
 
@@ -53,6 +71,15 @@ compileJava {
 minecraft {
 	version = "1.7.10-10.13.4.1614-1.7.10"
 	runDir = "eclipse"
+}
+
+// заглушки EventHelper (src/stub/java) — компилируются для клиентского варианта
+// и встраиваются в джар при пост-обработке (см. jar ниже)
+sourceSets {
+	stub {
+		java.srcDirs = ['src/stub/java']
+		compileClasspath += sourceSets.main.compileClasspath
+	}
 }
 
 dependencies {
@@ -68,12 +95,56 @@ dependencies {
 	compile name: 'MineFactoryReloaded-[1.7.10]2.8.1-174-dev'
 	compile name: 'buildcraft-7.1.18-dev'
 	// API классы Galacticraft (IEntityBreathable) входят в MicdoodleCore,
-	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствовала в lib/)
+	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствует в lib/)
 	compile name: 'MicdoodleCore-1.7-3.0.12.462-dev'
 	compile name: 'InventoryTweaks-1.59-152-dev'
 	// классы Mekanism Generators/Tools входят в CE ALL; для компиляции — CE DEV-джар
 	// (содержит те же SRG-классы + встроенные исходники CE для IDE)
 	compile name: 'Mekanism.Community.Edition-v9.10.53-DEV'
+}
+
+// ---------- клиентский вариант: пост-обработка готового jar ----------
+// Патч Utf8-константы @Mod(dependencies=...) в Mekanism.class:
+// "required-after:EventHelper;" → "after:EventHelper;". В class-файле нет
+// абсолютных смещений, поэтому изменение длины константы безопасно.
+def utf8Constant = { String s ->
+	byte[] b = s.getBytes('UTF-8')
+	byte[] out = new byte[3 + b.length]
+	out[0] = (byte) 1 // CONSTANT_Utf8 tag
+	out[1] = (byte) ((b.length >> 8) & 0xff)
+	out[2] = (byte) (b.length & 0xff)
+	System.arraycopy(b, 0, out, 3, b.length)
+	return out
+}
+
+def indexOfBytes = { byte[] data, byte[] needle ->
+	outer:
+	for (int i = 0; i <= data.length - needle.length; i++) {
+		for (int j = 0; j < needle.length; j++) {
+			if (data[i + j] != needle[j]) continue outer
+		}
+		return i
+	}
+	return -1
+}
+
+def patchModClass = { byte[] classBytes ->
+	def target = 'required-after:EventHelper;after:ForgeMultipart;after:BuildCraft;after:BuildCraftAPI;after:IC2;after:CoFHCore;after:ComputerCraft;after:Galacticraft;after:MineTweaker3;after:etfuturum'
+	def replacement = target.replace('required-after:EventHelper;', 'after:EventHelper;')
+	if (replacement == target) {
+		throw new GradleException('patchModClass: подстрока required-after:EventHelper; не найдена в шаблоне')
+	}
+	byte[] needle = utf8Constant(target)
+	byte[] repl = utf8Constant(replacement)
+	int idx = indexOfBytes(classBytes, needle)
+	if (idx < 0) {
+		throw new GradleException('patchModClass: Utf8-константа @Mod dependencies не найдена в Mekanism.class')
+	}
+	byte[] out = new byte[classBytes.length - needle.length + repl.length]
+	System.arraycopy(classBytes, 0, out, 0, idx)
+	System.arraycopy(repl, 0, out, idx, repl.length)
+	System.arraycopy(classBytes, idx + needle.length, out, idx + repl.length, classBytes.length - idx - needle.length)
+	return out
 }
 
 jar {
@@ -82,4 +153,73 @@ jar {
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	// релизный джар Mekanism Community Edition; патченные классы из src/ перезаписывают его классы
 	from zipTree('lib/Mekanism.Community.Edition-v9.10.53-ALL.jar')
+
+	if (clientBuild) {
+		dependsOn 'compileStubJava'
+		inputs.file 'src/main/resources/mcmod.info'
+		inputs.files { sourceSets.stub.output.classesDirs }
+		doLast {
+			def jarFile = archivePath
+
+			// 1) клиентский mcmod.info: зависимость EventHelper снимается
+			def mcmodSrc = file('src/main/resources/mcmod.info').getText('UTF-8')
+			def mcmodClient = mcmodSrc.replaceAll("\"dependencies\"\\s*:\\s*\\[\\s*\"EventHelper\"\\s*\\]", '"dependencies": []')
+			if (mcmodClient == mcmodSrc) {
+				throw new GradleException('клиентский вариант: не удалось снять зависимость EventHelper из mcmod.info')
+			}
+			byte[] mcmodBytes = mcmodClient.getBytes('UTF-8')
+
+			// 2) заглушки EventHelper из output sourceSet'а stub
+			def stubEntries = [:]
+			sourceSets.stub.output.classesDirs.each { File dir ->
+				if (dir.exists()) {
+					dir.eachFileRecurse { File f ->
+						if (f.isFile()) {
+							stubEntries[dir.toPath().relativize(f.toPath()).toString().replace('\\', '/')] = f.bytes
+						}
+					}
+				}
+			}
+			if (stubEntries.isEmpty()) {
+				throw new GradleException('клиентский вариант: заглушки EventHelper не скомпилированы (compileStubJava)')
+			}
+
+			// 3) переписать архив: mcmod.info → клиентский, Mekanism.class → патченный,
+			//    остальное — без изменений; затем дозаписать заглушки
+			def tmp = new File(buildDir, 'client-variant.jar')
+			def zin = new java.util.zip.ZipInputStream(new FileInputStream(jarFile))
+			def zout = new java.util.zip.ZipOutputStream(new FileOutputStream(tmp))
+			try {
+				java.util.zip.ZipEntry entry
+				while ((entry = zin.nextEntry) != null) {
+					def bos = new ByteArrayOutputStream()
+					byte[] buf = new byte[8192]
+					int r
+					while ((r = zin.read(buf)) > 0) {
+						bos.write(buf, 0, r)
+					}
+					byte[] data = bos.toByteArray()
+					if (entry.name == 'mcmod.info') {
+						data = mcmodBytes
+					} else if (entry.name == 'mekanism/common/Mekanism.class') {
+						data = patchModClass(data)
+					}
+					zout.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+					zout.write(data)
+					zout.closeEntry()
+				}
+				stubEntries.each { name, bytes ->
+					zout.putNextEntry(new java.util.zip.ZipEntry(name))
+					zout.write(bytes)
+					zout.closeEntry()
+				}
+			} finally {
+				zout.close()
+				zin.close()
+			}
+			java.nio.file.Files.move(tmp.toPath(), jarFile.toPath(),
+					java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+			logger.lifecycle("Клиентский вариант применён: ${jarFile.name} (заглушек EventHelper: ${stubEntries.size()})")
+		}
+	}
 }

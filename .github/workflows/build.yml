@@ -1,0 +1,47 @@
+name: build
+
+on:
+  push:
+    branches: [ arena/bb65b97e-mekanism ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Build client jar (без требования EventHelper)
+        run: |
+          chmod +x gradlew
+          ./gradlew build -Pclient --no-daemon --stacktrace
+
+      - name: Verify client jar
+        run: python3 ci/verify_jar.py build/libs/Mekanism-*-client.jar --client
+
+      - name: Upload client jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mekanism-client
+          path: build/libs/Mekanism-*-client.jar
+          if-no-files-found: error
+
+      - name: Build server jar (требует EventHelper)
+        run: ./gradlew clean build --no-daemon --stacktrace
+
+      - name: Verify server jar
+        run: python3 ci/verify_jar.py build/libs/Mekanism-*-server.jar --server
+
+      - name: Upload server jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: mekanism-server
+          path: build/libs/Mekanism-*-server.jar
+          if-no-files-found: error

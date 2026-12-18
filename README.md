@@ -66,8 +66,10 @@
 | `MicdoodleCore-1.7-3.0.12.462-dev.jar` | Galacticraft API (`IEntityBreathable` для робита) |
 | `InventoryTweaks-1.59-152-dev.jar` | интеграция Inventory Tweaks |
 
-Также для сборки нужны: **JDK 8**, Gradle 2.0 (wrapper `./gradlew`), доступ к
-`https://maven.minecraftforge.net` (ForgeGradle 1.2-SNAPSHOT) и `https://repo1.maven.org/maven2/`.
+Также для сборки нужны: **JDK 8**, Gradle 4.4.1+ (в wrapper'е — Gradle 5.6.4), доступ к
+`https://maven.minecraftforge.net` и `https://repo1.maven.org/maven2/` (используется форк
+ForgeGradle 1.2 — `com.anatawa12.forge:ForgeGradle`; официальный `1.2-SNAPSHOT` больше
+не скачивается).
 
 > Прежняя зависимость `GalacticraftCore-1.7-3.0.12.462-dev` из `lib/` отсутствовала и была
 > удалена: нужный API (`micdoodle8.mods.galacticraft.api.entity.IEntityBreathable`) входит
@@ -96,10 +98,28 @@
 
 ## Сборка
 
+Собираются **две версии мода** (одинаковые классы, разные требования к EventHelper):
+
 ```bash
-./gradlew jar        # требуется JDK 8
-# результат: build/libs/Mekanism-1.7.10-9.10.53-patch1.jar
+# серверная — ТРЕБУЕТ EventHelper (на ней работают все фиксы):
+./gradlew build
+# результат: build/libs/Mekanism-1.7.10-9.10.53-patch1-server.jar
+
+# клиентская — EventHelper НЕ требуется (заглушки, проверки отключены):
+./gradlew build -Pclient
+# результат: build/libs/Mekanism-1.7.10-9.10.53-patch1-client.jar
 ```
+
+Требуется JDK 8. Между вариантами без `clean` можно не чистить — имена файлов
+разные, каждый джар собирается заново.
+
+Клиентская версия отличается от серверной только метаданными и встроенными
+заглушками `com.gamerforea.eventhelper.*`: `mcmod.info` без зависимости
+EventHelper, `@Mod(dependencies)` переведён в `after:EventHelper`. На клиенте
+отключены проверки защиты регионов (`cantBreak`/`cantDamage` = false) и чёрные
+списки пусты — серверная логика всё равно выполняется на сервере, где стоит
+настоящий EventHelper. **Не устанавливайте настоящий EventHelper вместе с
+клиентской версией** (дублирование классов `com.gamerforea.eventhelper.*`).
 
 Итоговый jar содержит все классы и ресурсы Mekanism Community Edition 9.10.53,
 перезаписанные классами из `src/`, плюс `mcmod.info` с версией `9.10.53-patch1` —
