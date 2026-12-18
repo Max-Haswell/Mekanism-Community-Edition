@@ -1,4 +1,4 @@
-// Mekanism 1.7.10-9.1.1.1031 + серверный патч (gamerforea / Pa4ok / radioegor146)
+// Mekanism Community Edition 1.7.10-9.10.53 + серверный патч (gamerforea / Pa4ok / radioegor146)
 //
 // ТРЕБОВАНИЯ К СБОРКЕ:
 //   * JDK 8 (ForgeGradle 1.2 и Gradle 2.0 из wrapper'а не работают на JDK 9+)
@@ -6,7 +6,7 @@
 //   * доступ к https://repo1.maven.org/maven2/ (транзитивные зависимости сборки)
 //   * все dev-джары зависимостей лежат в lib/ (flatDir)
 //
-// РЕЗУЛЬТАТ: jar содержит ВСЕ классы официального Mekanism-1.7.10-9.1.1.1031.jar
+// РЕЗУЛЬТАТ: jar содержит ВСЕ классы Mekanism.Community.Edition-v9.10.53-ALL.jar
 // (см. zipTree ниже), перезаписанные патченными классами из src/.
 
 buildscript {
@@ -40,8 +40,8 @@ apply plugin: 'forge'
 
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 
-// версия патча; сам официальный джар в lib имеет версию 1.7.10-9.1.1.1031
-version = "1.7.10-9.1.1.1031-patch1"
+// версия патча; базовый джар Mekanism Community Edition в lib имеет версию 9.10.53
+version = "1.7.10-9.10.53-patch1"
 group = "mekanism"
 archivesBaseName = "Mekanism"
 
@@ -71,17 +71,15 @@ dependencies {
 	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствовала в lib/)
 	compile name: 'MicdoodleCore-1.7-3.0.12.462-dev'
 	compile name: 'InventoryTweaks-1.59-152-dev'
-	// MekanismGenerators/-Tools dev-джары удалены: наши исходники их классы не используют
-	compile name: 'Mekanism-1.7.10-9.1.1.1031-dev'
+	// классы Mekanism Generators/Tools входят в CE ALL; для компиляции — CE DEV-джар
+	// (содержит те же SRG-классы + встроенные исходники CE для IDE)
+	compile name: 'Mekanism.Community.Edition-v9.10.53-DEV'
 }
 
 jar {
-	manifest {
-		attributes 'FMLCorePlugin': 'mekanism.common.asm.LoadingHook'
-		attributes 'FMLCorePluginContainsFMLMod': 'true'
-	}
-
+	// coremod-манифест (FMLCorePlugin: mekanism.common.asm.LoadingHook) убран:
+	// в Mekanism Community Edition класс LoadingHook отсутствует
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-	// официальный релизный джар; патченные классы из src/ перезаписывают его классы
-	from zipTree('lib/Mekanism-1.7.10-9.1.1.1031.jar')
+	// релизный джар Mekanism Community Edition; патченные классы из src/ перезаписывают его классы
+	from zipTree('lib/Mekanism.Community.Edition-v9.10.53-ALL.jar')
 }

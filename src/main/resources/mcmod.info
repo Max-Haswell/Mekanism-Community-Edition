@@ -1,9 +1,9 @@
 [
 {
   "modid": "Mekanism",
-  "name": "Mekanism",
-  "description": "Energy, Armor, Tools, Weapons, Machines, Magic. Серверный патч (gamerforea, Pa4ok, radioegor146): анти-дюп, валидация сетевых пакетов, защита регионов через EventHelper, чёрные списки для шахтёра и формульного сборщика.",
-  "version": "9.1.1.1031-patch1",
+  "name": "Mekanism Community Edition",
+  "description": "Energy, Armor, Tools, Weapons, Machines, Magic. Серверный патч поверх Mekanism Community Edition 9.10.53 (gamerforea, Pa4ok, radioegor146): анти-дюп, валидация сетевых пакетов, защита регионов через EventHelper, чёрные списки для шахтёра и формульного сборщика.",
+  "version": "9.10.53-patch1",
   "mcversion": "1.7.10",
   "updateUrl": "",
   "authorList": [
@@ -13,7 +13,6 @@
     "radioegor146"
   ],
   "credits": "Thanks to everyone who has contributed to the original Mekanism project.",
-  "logoFile": "logo.png",
   "screenshots": [],
   "dependencies": [
     "EventHelper"

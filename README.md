@@ -1,8 +1,8 @@
-# Mekanism 1.7.10 — серверный патч (9.1.1.1031-patch1)
+# Mekanism 1.7.10 — серверный патч поверх Community Edition (9.10.53-patch1)
 
-Патч-оверлей поверх официального **Mekanism 1.7.10 v9.1.1 (build 1031)** для серверов:
+Патч-оверлей поверх **Mekanism Community Edition 1.7.10 v9.10.53** для серверов:
 содержит только изменённые классы, которые при сборке **перезаписывают** соответствующие
-классы официального `Mekanism-1.7.10-9.1.1.1031.jar` (см. задачу `jar` в `build.gradle`).
+классы `Mekanism.Community.Edition-v9.10.53-ALL.jar` (см. задачу `jar` в `build.gradle`).
 
 Авторы патчей: **gamerforea** (основной, маркеры `TODO gamerforEA`, библиотека EventHelper),
 **Pa4ok**, **radioegor146**.
@@ -19,18 +19,20 @@
   `cantBreak`/`cantDamage` — машины не обходят приватки (WorldGuard/GriefPrevention).
 * **Анти-дюп**: фикс заполнения жидкостных контейнеров из стака (`TileEntityFluidTank`,
   `TileEntityDynamicTank`), запрет смешивания стаков с разным NBT (`StackSearcher`,
-  `TileEntityFactory`, `EntityRobit`), привязка personal chest к UID стака, ограничение
-  `maxStackSize` при вставке (`InventoryUtils`).
+  `EntityRobit`), привязка personal chest к UID стака, ограничение
+  `maxStackSize` при вставке (`InventoryUtils`). NBT-сортировка в `TileEntityFactory`
+  уже входит в сам Community Edition.
 * **Серверная блокировка shift-click/hotbar-переключений** в GUI Фабрики, Химического
   стирального аппарата и Жидкостного резервуара (`slotClick` mode 1/2) — теперь это не
   только клиентская заглушка, модифицированный клиент её обойти не может.
-* **Числовые и NPE-гарды**: `EnergyNetwork`, `PartUniversalCable`, `UpdateProtocol`,
-  `ChargeUtils`.
+* **Числовые и NPE-гарды**: `EnergyNetwork`, `PartUniversalCable`, `UpdateProtocol`
+  (в `ChargeUtils` аналогичные условия уже есть в CE).
 * **Конфиг EventHelper** (`config/Mekanism.cfg`): чёрные списки цифрового шахтёра и
   формульного сборщика, отключение GUI ремонта робита, `paranoidNetwork`.
-* **Восстановлена Metallurgy-интеграция** (рецепты обогащения/дробления/комбинера для руд
-  Metallurgy) — в исходниках патча она была потеряна; реализована через reflection, т.к.
-  dev-джара MetallurgyCore в `lib/` нет. Работает только при установленном MetallurgyCore.
+* **База — Mekanism Community Edition 9.10.53**: голосовой сервер и Metallurgy-хуки
+  в CE отсутствуют — соответствующие правки из патча исключены; собственные
+  анти-дюп-фиксы CE (personal chest, стиральная машина, фабрика, сортировка стеков)
+  сохранены и не откатываются.
 
 ## Полный список зависимостей
 
@@ -42,16 +44,14 @@
 | Minecraft Forge | 10.13.4.1614-1.7.10 | |
 | Java (JDK/JRE) | 8 | 1.7.10-стек не работает на JDK 9+ |
 | **EventHelper** | 1.7.10-1.11 | **Обязательно**, отдельным модом — в джар патча не входит; без него мод не загрузится (`required-after:EventHelper`) |
-| Mekanism (патч) | 9.1.1.1031-patch1 | этот проект; содержит все классы официального Mekanism 9.1.1.1031 |
+| Mekanism (патч) | 9.10.53-patch1 | этот проект; содержит все классы Mekanism Community Edition 9.10.53 |
 
 ### Зависимости для сборки (`lib/`, flatDir)
 
 | Джар | Назначение |
 |---|---|
-| `Mekanism-1.7.10-9.1.1.1031.jar` | официальный релиз — вливается в итоговый jar (zipTree) |
-| `Mekanism-1.7.10-9.1.1.1031-dev.jar` (+ `-dev-sources.jar`) | компиляция против API/классов Mekanism |
-| `MekanismGenerators-1.7.10-9.1.1.1031-dev.jar` | компиляция (компаньон-мод) |
-| `MekanismTools-1.7.10-9.1.1.1031-dev.jar` | компиляция (компаньон-мод) |
+| `Mekanism.Community.Edition-v9.10.53-ALL.jar` | релиз Mekanism Community Edition — вливается в итоговый jar (zipTree) |
+| `Mekanism.Community.Edition-v9.10.53-DEV.jar` | компиляция против классов CE (внутри — встроенные исходники CE для IDE) |
 | `EventHelper-1.7.10-1.11-dev.jar` (+ sources) | API патча (fake-игроки, конфиги, проверки событий) |
 | `CodeChickenLib-1.7.10-1.1.3.140-dev.jar` | интеграция CodeChicken |
 | `CodeChickenCore-1.7.10-1.0.4.29-dev.jar` | интеграция CodeChicken |
@@ -73,6 +73,10 @@
 > удалена: нужный API (`micdoodle8.mods.galacticraft.api.entity.IEntityBreathable`) входит
 > в MicdoodleCore.
 
+> При обновлении на Community Edition все джары Mekanism 9.1.1.1031 удалены из `lib/`
+> (релизный, dev, dev-sources, Generators/Tools): их классы полностью заменены парой
+> `ALL` + `DEV` от CE 9.10.53.
+
 ### Опциональные интеграции (работают при наличии мода на сервере)
 
 | Мод | Что даёт |
@@ -84,23 +88,22 @@
 | BuildCraft (+ API) | трубопроводы, пилы |
 | ComputerCraft | API компьютеров |
 | Galacticraft (+ MicdoodleCore) | робит может дышать в космосе |
-| Metallurgy (+ MetallurgyCore) | рецепты обогащения/дробления/комбинера для руд Metallurgy |
 | CodeChickenLib / NotEnoughItems | JEI-подобный просмотр рецептов (1.7.10 — NEI) |
 | Inventory Tweaks | сортировка инвентаря |
 | ForgeMultipart / CodeChickenLib | мультичастицы (Universal Cable) |
 | WorldGuard / GriefPrevention | защита регионов — через EventHelper |
-| MekanismGenerators, MekanismTools | официальные компаньоны (отдельные джары) |
+| MekanismGenerators, MekanismTools | входят в состав CE ALL — отдельные джары не нужны |
 
 ## Сборка
 
 ```bash
 ./gradlew jar        # требуется JDK 8
-# результат: build/libs/Mekanism-1.7.10-9.1.1.1031-patch1.jar
+# результат: build/libs/Mekanism-1.7.10-9.10.53-patch1.jar
 ```
 
-Итоговый jar содержит все классы и ресурсы официального релиза, перезаписанные классами
-из `src/`, плюс `mcmod.info` с версией `9.1.1.1031-patch1` — так сервер легко отличает
-патч от официального мода.
+Итоговый jar содержит все классы и ресурсы Mekanism Community Edition 9.10.53,
+перезаписанные классами из `src/`, плюс `mcmod.info` с версией `9.10.53-patch1` —
+так сервер легко отличает патч от официального CE-мода.
 
 ## Конфигурация патча (`config/Mekanism.cfg`, категория EventHelper)
 
@@ -116,5 +119,6 @@
   намеренно (анти-дюп) — это поведение, а не регрессия.
 * Маркеры `TODO gamerforEA` отмечают все правки патча — их нужно переносить при обновлении
   базовой версии Mekanism.
-* Исходники патча — переопределения классов официального 9.1.1.1031; Metallurgy-блок
-  восстановлен через reflection (см. выше).
+* Исходники патча — переопределения классов Mekanism Community Edition 9.10.53
+  (голосовой сервер и Metallurgy-интеграция в CE отсутствуют — эти правки исключены);
+  маркеры `TODO gamerforEA` отмечают все перенесённые блоки.
