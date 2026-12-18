@@ -78,12 +78,13 @@ jobs:
           if-no-files-found: ignore
 
       # ---- Релиз: срабатывает только если в сообщении коммита есть [release] ----
+      # Имена ассетов: Mekanism.Community.Edition-v1-{client,server}.jar
       - name: Collect release jars
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build/libs/Mekanism-*-server.jar dist/
+          cp build/libs/Mekanism-*-server.jar dist/Mekanism.Community.Edition-v1-server.jar
 
       - name: Download client jar for release
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
@@ -91,6 +92,12 @@ jobs:
         with:
           name: mekanism-client
           path: dist
+
+      - name: Rename client jar for release
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+        run: |
+          set -euo pipefail
+          mv dist/Mekanism-*-client.jar dist/Mekanism.Community.Edition-v1-client.jar
 
       - name: Create GitHub release
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
@@ -100,19 +107,21 @@ jobs:
           set -euo pipefail
           ls -la dist/
           TAG=v9.10.53-patch1
+          TITLE='Mekanism Community Edition - v1'
           NOTES='База: Mekanism Community Edition 9.10.53 + патчи (rebase).
 
-          **Mekanism-1.7.10-9.10.53-patch1-client.jar** — клиентская сборка: НЕ требует EventHelper (классы EventHelper заменены заглушками, зависимость снята).
+          **Mekanism.Community.Edition-v1-client.jar** — клиентская сборка: НЕ требует EventHelper (классы EventHelper заменены заглушками, зависимость снята).
 
-          **Mekanism-1.7.10-9.10.53-patch1-server.jar** — серверная сборка: ТРЕБУЕТ EventHelper (required-after:EventHelper) — фиксы зависят от него.
+          **Mekanism.Community.Edition-v1-server.jar** — серверная сборка: ТРЕБУЕТ EventHelper (required-after:EventHelper) — фиксы зависят от него.
 
           Установка: положить нужный jar в mods/; для серверного варианта обязателен мод EventHelper.'
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/*.jar
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE"
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "Mekanism 9.10.53-patch1" \
+              --title "$TITLE" \
               --notes "$NOTES" \
               dist/*.jar
           fi
