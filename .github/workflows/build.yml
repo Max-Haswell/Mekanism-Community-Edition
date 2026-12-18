@@ -75,17 +75,20 @@ jobs:
           path: build/libs/Mekanism-*-server.jar
           if-no-files-found: error
 
-      # Фиксируем в репозитории версии, которыми реально собрали релиз
-      - name: Commit updated deps.json
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+      # Возвращаем в репозиторий синхронизированное содержимое lib/:
+      # скачанные/обновлённые джары зависимостей и deps.json — чтобы новые
+      # джары были видны в git (и локальные сборки не требовали докачки)
+      - name: Commit synced lib/ back to the repo
         run: |
           set -euo pipefail
-          if ! git diff --quiet -- lib/deps.json; then
+          if [ -n "$(git status --porcelain -- lib/)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add lib/deps.json
-            git commit -m "ci: обновлены версии зависимостей [skip ci]"
+            git add -A lib/
+            git commit -m "ci: синхронизация lib/ (джары зависимостей и deps.json) [skip ci]"
             git push
+          else
+            echo "lib/ уже синхронизирован, коммит не нужен"
           fi
 
       - name: Upload build logs
