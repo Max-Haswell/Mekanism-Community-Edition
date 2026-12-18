@@ -12,6 +12,20 @@ import re
 import sys
 
 def extract(log):
+    # 0) ошибки javac (самое важное при Compilation failed)
+    javac = [l for l in log.splitlines() if "error:" in l or " errors" in l]
+    if javac:
+        # + ближайший контекст: сама строка задачи и соседние строки с файлами
+        lines = log.splitlines()
+        out = []
+        for i, l in enumerate(lines):
+            if "error:" in l:
+                out.extend(lines[max(0, i - 1):min(len(lines), i + 3)])
+        body = "Ошибки javac:\n" + "\n".join(dict.fromkeys(out))
+        m = re.search(r"FAILURE:.*?\n\s*\* What went wrong:\n(.*?)(?:\n\s*\* Try:|\n\s*\* Exception is:|\Z)", log, re.S)
+        if m:
+            body += "\n\nFAILURE:\n" + m.group(1).strip()
+        return body[:14000]
     # 1) штатная секция ошибки Gradle
     m = re.search(r"FAILURE:.*?\n\s*\* What went wrong:\n(.*?)(?:\n\s*\* Try:|\n\s*\* Exception is:|\Z)", log, re.S)
     if m:
