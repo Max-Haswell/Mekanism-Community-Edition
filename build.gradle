@@ -118,12 +118,17 @@ def utf8Constant = { String s ->
 }
 
 def indexOfBytes = { byte[] data, byte[] needle ->
-	outer:
 	for (int i = 0; i <= data.length - needle.length; i++) {
+		boolean found = true
 		for (int j = 0; j < needle.length; j++) {
-			if (data[i + j] != needle[j]) continue outer
+			if (data[i + j] != needle[j]) {
+				found = false
+				break
+			}
 		}
-		return i
+		if (found) {
+			return i
+		}
 	}
 	return -1
 }
