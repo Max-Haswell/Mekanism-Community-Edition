@@ -27,7 +27,16 @@ jobs:
       - name: Build client jar (без требования EventHelper)
         run: |
           set -o pipefail
-          ./gradlew build -Pclient --no-daemon --stacktrace 2>&1 | tee client-build.log
+          if ./gradlew build -Pclient --no-daemon --stacktrace 2>&1 | tee client-build.log; then
+            echo "client build ok"
+          else
+            python3 -c "
+import io
+log = io.open('client-build.log', encoding='utf-8', errors='replace').read()[-6000:]
+print('::error title=Client build failed::' + log.replace(chr(10), '%0A'))
+"
+            exit 1
+          fi
 
       - name: Verify client jar
         run: python3 ci/verify_jar.py build/libs/Mekanism-*-client.jar --client
@@ -42,7 +51,16 @@ jobs:
       - name: Build server jar (требует EventHelper)
         run: |
           set -o pipefail
-          ./gradlew clean build --no-daemon --stacktrace 2>&1 | tee server-build.log
+          if ./gradlew clean build --no-daemon --stacktrace 2>&1 | tee server-build.log; then
+            echo "server build ok"
+          else
+            python3 -c "
+import io
+log = io.open('server-build.log', encoding='utf-8', errors='replace').read()[-6000:]
+print('::error title=Server build failed::' + log.replace(chr(10), '%0A'))
+"
+            exit 1
+          fi
 
       - name: Verify server jar
         run: python3 ci/verify_jar.py build/libs/Mekanism-*-server.jar --server
