@@ -156,7 +156,7 @@ public class Mekanism
 	public static Configuration configurationce;
 
 	/** Mekanism version number */
-	public static Version versionNumber = new Version(GRADLE_VERSIONMOD);
+	public static Version versionNumber = new Version(9, 10, 53);
 
 	/** MultiblockManagers for various structrures */
 	public static MultiblockManager<SynchronizedTankData> tankManager = new MultiblockManager<SynchronizedTankData>("dynamicTank");

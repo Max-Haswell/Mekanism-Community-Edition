@@ -68,6 +68,53 @@ compileJava {
 	sourceCompatibility = targetCompatibility = '1.8'
 }
 
+// ---- Извлечение .java-исходников из CE DEV jar ----
+// Классы CE в jar именованы по SRG (func_XXXX), а библиотеки подключены по MCP:
+// наивная компиляция падает (не переопределён canInsertItem, не найден openInventory и т.п.).
+// Извлекаем исходники (MCP-имена), пропуская файлы нашей версии (наши главнее)
+// и файлы с экзотическими импортами недоступных API — для них остаётся .class из jar.
+// -sourcepath ниже заставляет javac тянуть нужные классы из этих исходников по мере надобности.
+def ceSrcDir = file("$buildDir/ce-src")
+def ceDevJarPath = 'lib/Mekanism.Community.Edition-v9.10.53-DEV.jar'
+task extractCeSources {
+	group = 'build'
+	description = 'Извлекает .java из CE DEV jar в build/ce-src (MCP-имена, без наших файлов)'
+	inputs.file ceDevJarPath
+	inputs.files fileTree('src/main/java') { include '**/*.java' }
+	outputs.dir ceSrcDir
+	doLast {
+		delete ceSrcDir
+		def srcRoot = file('src/main/java').absolutePath + File.separator
+		def ourFqns = fileTree('src/main/java') { include '**/*.java' }.files.collect {
+			it.absolutePath.substring(srcRoot.length()).replace(File.separator, '/')
+		} as Set
+		// API недоступных модов — такие файлы не извлекаем (остаётся .class из jar)
+		def exotic = ['com.dynious.', 'com.flansmod.', 'com.gtnewhorizons.',
+			'dan200.', 'li.cil.', 'mcp.mobius.', 'ganymedes01.']
+		def z = new java.util.zip.ZipFile(file(ceDevJarPath))
+		try {
+			z.entries().each { e ->
+				if (e.directory || !e.name.endsWith('.java')) return
+				if (ourFqns.contains(e.name)) return
+				def text = new String(z.getInputStream(e).bytes, 'UTF-8')
+				if (exotic.any { text.contains(it) }) return
+				// RFG-токены CE (в их сборке подставляются через injectedTags)
+				text = text.replace('GRADLE_VERSIONMOD', '9, 10, 53')
+					.replace('GRADLE_MODVERSION', '9.10.53')
+				def out = new File(ceSrcDir, e.name)
+				out.parentFile.mkdirs()
+				out.setText(text, 'UTF-8')
+			}
+		} finally {
+			z.close()
+		}
+	}
+}
+compileJava.dependsOn extractCeSources
+compileJava {
+	options.compilerArgs += ['-sourcepath', ceSrcDir.absolutePath]
+}
+
 minecraft {
 	version = "1.7.10-10.13.4.1614-1.7.10"
 	runDir = "eclipse"
