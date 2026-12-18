@@ -52,29 +52,31 @@
 |---|---|
 | `Mekanism.Community.Edition-v9.10.53-ALL.jar` | релиз Mekanism Community Edition — вливается в итоговый jar (zipTree) |
 | `Mekanism.Community.Edition-v9.10.53-DEV.jar` | компиляция против классов CE (внутри — встроенные исходники CE для IDE) |
-| `EventHelper-dev.jar` | API патча (fake-игроки, конфиги, проверки событий); версия — в `lib/deps.json` |
-| `CodeChickenCore-dev.jar` | интеграция CodeChicken; **включает CodeChickenLib** (GTNH) |
+| `EventHelper-v1.13.12-dev.jar` | API патча (fake-игроки, конфиги, проверки событий) |
+| `CodeChickenCore-1.5.3-dev.jar` | интеграция CodeChicken (GTNH); **включает CodeChickenLib** |
 | `NotEnoughItems-1.7.10-1.0.3.74-dev.jar` | интеграция NEI |
-| `ForgeMultipart-dev.jar` | микрочастицы (кабели); GTNH |
+| `ForgeMultipart-2.0.1-dev.jar` | микрочастицы (кабели); GTNH |
 | `CoFHCore-[1.7.10]3.1.4-329-dev.jar` | RF-энергия (CoFH API) |
 | `EJML-core-0.26.jar` | математика (Induction Matrix) |
 | `industrialcraft-2-2.2.825-experimental-dev.jar` | интеграция IC2 (EU) |
-| `appliedenergistics2-dev.jar` | интеграция AE2; GTNH |
+| `appliedenergistics2-rv3-beta-1108-GTNH-dev.jar` | интеграция AE2; GTNH |
 | `MineFactoryReloaded-[1.7.10]2.8.1-174-dev.jar` | интеграция MFR |
-| `buildcraft-dev.jar` | интеграция BuildCraft; GTNH |
-| `Galacticraft-dev.jar` | API Galacticraft (`IEntityBreathable` для робита); GTNH, **включает MicdoodleCore API** |
+| `buildcraft-7.2.2-dev.jar` | интеграция BuildCraft; GTNH |
+| `Galacticraft-3.5.7-GTNH-dev.jar` | API Galacticraft (`IEntityBreathable` для робита); GTNH, **включает MicdoodleCore API** |
 | `InventoryTweaks-1.59-152-dev.jar` | интеграция Inventory Tweaks |
 
-Шесть джаров со стабильными именами (`EventHelper-dev`, `CodeChickenCore-dev`,
-`ForgeMultipart-dev`, `appliedenergistics2-dev`, `buildcraft-dev`,
-`Galacticraft-dev`) синхронизирует `python3 ci/update_deps.py` (нужен
-авторизованный `gh`): недостающие джары скачиваются за версии из
-`lib/deps.json`. CI выполняет эту команду перед каждой сборкой, а **релизная
-сборка** (коммит с `[release]`) дополнительно запускает `--check-latest` —
-перед сборкой релиза проверяются последние версии перечисленных модов, при
-наличии обновлений они скачиваются, собираются и публикуются вместе с релизом.
-После успешной сборки CI коммитит скачанные/обновлённые джары и `deps.json`
-обратно в `lib/`, чтобы репозиторий всегда содержал актуальные зависимости.
+Версионные джары шести зависимостей (EventHelper, CodeChickenCore,
+ForgeMultipart, Applied Energistics 2, BuildCraft, Galacticraft)
+синхронизирует `python3 ci/update_deps.py` (нужен авторизованный `gh`):
+недостающие джары скачиваются за версии из `lib/deps.json`, имя файла всегда
+содержит версию (например `buildcraft-7.2.2-dev.jar`). CI выполняет эту
+команду перед каждой сборкой, а **релизная сборка** (коммит с `[release]`)
+дополнительно запускает `--check-latest` — перед сборкой релиза проверяются
+последние версии перечисленных модов, при наличии обновлений они скачиваются
+(старый файл удаляется, версия в `build.gradle` и `deps.json` обновляются),
+собираются и публикуются вместе с релизом. После успешной сборки CI коммитит
+изменённые джары, `deps.json` и `build.gradle` обратно, чтобы репозиторий
+всегда содержал актуальные зависимости.
 
 Также для сборки нужны: **JDK 8**, Gradle 4.4.1+ (в wrapper'е — Gradle 5.6.4), доступ к
 `https://maven.minecraftforge.net` и `https://repo1.maven.org/maven2/` (используется форк

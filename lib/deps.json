@@ -2,9 +2,9 @@
   "EventHelper": {
     "repo": "Max-Haswell/EventHelper",
     "version": "v1.13.12",
-    "file": "EventHelper-dev.jar",
+    "prefix": "EventHelper",
     "asset": "EventHelper-{version}-dev.jar",
-    "sources": "EventHelper-{version}-dev-sources.jar",
+    "sources": "EventHelper-{version}-sources.jar",
     "require": [
       "com/gamerforea/eventhelper/util/EventUtils.class",
       "com/gamerforea/eventhelper/config/ConfigUtils.class",
@@ -14,7 +14,7 @@
   "appliedenergistics2": {
     "repo": "gtnewhorizons/Applied-Energistics-2-Unofficial",
     "version": "rv3-beta-1108-GTNH",
-    "file": "appliedenergistics2-dev.jar",
+    "prefix": "appliedenergistics2",
     "asset": "appliedenergistics2-{version}-dev.jar",
     "sources": "appliedenergistics2-{version}-sources.jar",
     "require": [
@@ -24,7 +24,7 @@
   "CodeChickenCore": {
     "repo": "gtnewhorizons/CodeChickenCore",
     "version": "1.5.3",
-    "file": "CodeChickenCore-dev.jar",
+    "prefix": "CodeChickenCore",
     "asset": "CodeChickenCore-{version}-dev.jar",
     "sources": "CodeChickenCore-{version}-sources.jar",
     "require": [
@@ -35,7 +35,7 @@
   "ForgeMultipart": {
     "repo": "gtnewhorizons/ForgeMultipart",
     "version": "2.0.1",
-    "file": "ForgeMultipart-dev.jar",
+    "prefix": "ForgeMultipart",
     "asset": "ForgeMultipart-{version}-dev.jar",
     "sources": "ForgeMultipart-{version}-sources.jar",
     "require": [
@@ -46,7 +46,7 @@
   "BuildCraft": {
     "repo": "gtnewhorizons/BuildCraft",
     "version": "7.2.2",
-    "file": "buildcraft-dev.jar",
+    "prefix": "buildcraft",
     "asset": "buildcraft-{version}-dev.jar",
     "sources": "buildcraft-{version}-sources.jar",
     "require": [
@@ -57,7 +57,7 @@
   "Galacticraft": {
     "repo": "gtnewhorizons/Galacticraft",
     "version": "3.5.7-GTNH",
-    "file": "Galacticraft-dev.jar",
+    "prefix": "Galacticraft",
     "asset": "Galacticraft-{version}-dev.jar",
     "sources": "Galacticraft-{version}-sources.jar",
     "require": [

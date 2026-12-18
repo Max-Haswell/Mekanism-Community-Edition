@@ -76,16 +76,16 @@ jobs:
           if-no-files-found: error
 
       # Возвращаем в репозиторий синхронизированное содержимое lib/:
-      # скачанные/обновлённые джары зависимостей и deps.json — чтобы новые
-      # джары были видны в git (и локальные сборки не требовали докачки)
+      # скачанные/обновлённые джары зависимостей, deps.json и — при
+      # обновлении версий — версионные имена в build.gradle
       - name: Commit synced lib/ back to the repo
         run: |
           set -euo pipefail
-          if [ -n "$(git status --porcelain -- lib/)" ]; then
+          if [ -n "$(git status --porcelain -- lib/ build.gradle)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A lib/
-            git commit -m "ci: синхронизация lib/ (джары зависимостей и deps.json) [skip ci]"
+            git add -A lib/ build.gradle
+            git commit -m "ci: синхронизация lib/ (джары зависимостей, deps.json, build.gradle) [skip ci]"
             git push
           else
             echo "lib/ уже синхронизирован, коммит не нужен"
