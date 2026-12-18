@@ -71,9 +71,8 @@ dependencies {
 	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствовала в lib/)
 	compile name: 'MicdoodleCore-1.7-3.0.12.462-dev'
 	compile name: 'InventoryTweaks-1.59-152-dev'
+	// MekanismGenerators/-Tools dev-джары удалены: наши исходники их классы не используют
 	compile name: 'Mekanism-1.7.10-9.1.1.1031-dev'
-	compile name: 'MekanismGenerators-1.7.10-9.1.1.1031-dev'
-	compile name: 'MekanismTools-1.7.10-9.1.1.1031-dev'
 }
 
 jar {
