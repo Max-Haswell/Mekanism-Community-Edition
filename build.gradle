@@ -112,7 +112,9 @@ task extractCeSources {
 }
 compileJava.dependsOn extractCeSources
 compileJava {
-	options.compilerArgs += ['-sourcepath', ceSrcDir.absolutePath]
+	// явный sourcepath: javac тянет CE-исходники (MCP-имена) по мере надобности;
+	// значения по умолчанию (= classpath) избегаем — иначе он возьмёт .java прямо из jar
+	options.sourcepath = files(ceSrcDir)
 }
 
 minecraft {
