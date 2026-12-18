@@ -26,3 +26,5 @@ lib/buildcraft-dev.jar
 lib/buildcraft-dev-sources.jar
 lib/Galacticraft-dev.jar
 lib/Galacticraft-dev-sources.jar
+
+__pycache__/
