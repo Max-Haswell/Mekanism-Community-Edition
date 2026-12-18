@@ -27,19 +27,28 @@ public final class ModUtils
 					return ((ContainerNull) container).getTileEntity();
 				if (container instanceof ContainerFilter)
 					return ((ContainerFilter) container).getTileEntity();
-				for (Field field : container.getClass().getDeclaredFields())
+				// TODO gamerforEA code replace: обход ВСЕЙ иерархии классов контейнера
+				// (раньше только getDeclaredFields() у конкретного класса — поле могло быть
+				// объявлено в суперклассе, и тайл не находился)
+				for (Class<?> cls = container.getClass(); cls != null && cls != Container.class; cls = cls.getSuperclass())
 				{
-					if (TileEntity.class.isAssignableFrom(field.getType()))
+					for (Field field : cls.getDeclaredFields())
 					{
-						try
+						if (TileEntity.class.isAssignableFrom(field.getType()))
 						{
-							field.setAccessible(true);
-							TileEntity tile = (TileEntity) field.get(container);
-							if (tile != null)
-								return tile;
-						}
-						catch (IllegalAccessException ignored)
-						{
+							try
+							{
+								field.setAccessible(true);
+								TileEntity tile = (TileEntity) field.get(container);
+								if (tile != null)
+									return tile;
+							}
+							catch (IllegalAccessException ignored)
+							{
+							}
+							catch (SecurityException ignored)
+							{
+							}
 						}
 					}
 				}

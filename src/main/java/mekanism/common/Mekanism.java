@@ -83,14 +83,15 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.Map.Entry;
 
 @Mod(modid = "Mekanism",
 	 name = "Mekanism",
-	 version = "9.1.1",
+	 version = "9.1.1.1031-patch1",
 	 guiFactory = "mekanism.client.gui.ConfigGuiFactory",
-	 dependencies = "after:ForgeMultipart;after:BuildCraft;after:BuildCraftAPI;after:IC2;after:CoFHCore;after:ComputerCraft;after:Galacticraft API;after:MetallurgyCore")
+	 dependencies = "required-after:EventHelper;after:ForgeMultipart;after:BuildCraft;after:BuildCraftAPI;after:IC2;after:CoFHCore;after:ComputerCraft;after:Galacticraft API;after:MetallurgyCore")
 public class Mekanism
 {
 	public static PacketHandler packetHandler = new PacketHandler();
@@ -530,9 +531,85 @@ public class Mekanism
 		OreDictionary.registerOre("itemBioFuel", new ItemStack(MekanismItems.BioFuel));
 	}
 
+	// TODO gamerforEA code start: Metallurgy-интеграция восстановлена (была потеряна при патче базы).
+	// В оригинале 9.1.1.1031 — прямые вызовы rebelkeithy.mods.metallurgy.api.MetallurgyAPI, но dev-джара
+	// MetallurgyCore в lib/ нет, поэтому используется reflection. Работает только при установленном MetallurgyCore
+	// (проверка hooks.MetallurgyCoreLoaded, как и в оригинале).
 	public void addIntegratedItems()
 	{
+		if (hooks.MetallurgyCoreLoaded)
+		{
+			try
+			{
+				Method getMetalSet = Class.forName("rebelkeithy.mods.metallurgy.api.MetallurgyAPI").getMethod("getMetalSet", String.class);
+				Method getOreList = Class.forName("rebelkeithy.mods.metallurgy.api.IMetalSet").getMethod("getOreList");
+				Class<?> oreInfoClass = Class.forName("rebelkeithy.mods.metallurgy.api.IOreInfo");
+				Method getType = oreInfoClass.getMethod("getType");
+				Method getOre = oreInfoClass.getMethod("getOre");
+				Method getDust = oreInfoClass.getMethod("getDust");
+				Method getIngot = oreInfoClass.getMethod("getIngot");
+				Method getDrop = oreInfoClass.getMethod("getDrop");
+
+				String[] setNames = { "base", "precious", "nether", "fantasy", "ender", "utility" };
+
+				for (String setName : setNames)
+				{
+					Object metalSet = getMetalSet.invoke(null, setName);
+					if (metalSet == null)
+						continue;
+
+					Object oreList = getOreList.invoke(metalSet);
+					if (!(oreList instanceof Map))
+						continue;
+
+					for (Object oreInfoObj : ((Map<?, ?>) oreList).values())
+					{
+						if (oreInfoObj == null)
+							continue;
+
+						String type = ((Enum<?>) getType.invoke(oreInfoObj)).name();
+
+						if ("ALLOY".equals(type))
+						{
+							ItemStack ingot = (ItemStack) getIngot.invoke(oreInfoObj);
+							ItemStack dust = (ItemStack) getDust.invoke(oreInfoObj);
+
+							if (ingot != null && dust != null)
+								RecipeHandler.addCrusherRecipe(MekanismUtils.size(ingot, 1), MekanismUtils.size(dust, 1));
+						}
+						else if ("DROP".equals(type))
+						{
+							ItemStack ore = (ItemStack) getOre.invoke(oreInfoObj);
+							ItemStack drop = (ItemStack) getDrop.invoke(oreInfoObj);
+
+							if (drop != null && ore != null)
+								RecipeHandler.addEnrichmentChamberRecipe(MekanismUtils.size(ore, 1), MekanismUtils.size(drop, 12));
+						}
+						else
+						{
+							ItemStack ore = (ItemStack) getOre.invoke(oreInfoObj);
+							ItemStack dust = (ItemStack) getDust.invoke(oreInfoObj);
+							ItemStack ingot = (ItemStack) getIngot.invoke(oreInfoObj);
+
+							if (ore != null && dust != null)
+							{
+								RecipeHandler.addEnrichmentChamberRecipe(MekanismUtils.size(ore, 1), MekanismUtils.size(dust, 2));
+								RecipeHandler.addCombinerRecipe(MekanismUtils.size(dust, 8), MekanismUtils.size(ore, 1));
+							}
+
+							if (ingot != null && dust != null)
+								RecipeHandler.addCrusherRecipe(MekanismUtils.size(ingot, 1), MekanismUtils.size(dust, 1));
+						}
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				Mekanism.logger.error("Failed to integrate with Metallurgy", e);
+			}
+		}
 	}
+	// TODO gamerforEA code end
 
 	public void addEntities()
 	{

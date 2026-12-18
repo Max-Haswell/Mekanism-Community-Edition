@@ -1,9 +1,24 @@
+// Mekanism 1.7.10-9.1.1.1031 + серверный патч (gamerforea / Pa4ok / radioegor146)
+//
+// ТРЕБОВАНИЯ К СБОРКЕ:
+//   * JDK 8 (ForgeGradle 1.2 и Gradle 2.0 из wrapper'а не работают на JDK 9+)
+//   * доступ к https://maven.minecraftforge.net (ForgeGradle 1.2-SNAPSHOT)
+//   * доступ к https://repo1.maven.org/maven2/ (транзитивные зависимости сборки)
+//   * все dev-джары зависимостей лежат в lib/ (flatDir)
+//
+// РЕЗУЛЬТАТ: jar содержит ВСЕ классы официального Mekanism-1.7.10-9.1.1.1031.jar
+// (см. zipTree ниже), перезаписанные патченными классами из src/.
+
 buildscript {
 	repositories {
-		mavenCentral()
 		maven {
+			// старый адрес files.minecraftforge.net/maven больше не работает
 			name = "forge"
-			url = "http://files.minecraftforge.net/maven"
+			url = "https://maven.minecraftforge.net"
+		}
+		maven {
+			name = "central"
+			url = "https://repo1.maven.org/maven2/"
 		}
 		maven {
 			name = "sonatype"
@@ -25,8 +40,9 @@ apply plugin: 'forge'
 
 [compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
 
-version = "1.7.10-9.1.1.1031"
-group= "mekanism"
+// версия патча; сам официальный джар в lib имеет версию 1.7.10-9.1.1.1031
+version = "1.7.10-9.1.1.1031-patch1"
+group = "mekanism"
 archivesBaseName = "Mekanism"
 
 sourceCompatibility = targetCompatibility = '1.8'
@@ -51,20 +67,22 @@ dependencies {
 	compile name: 'appliedenergistics2-rv3-beta-6-dev'
 	compile name: 'MineFactoryReloaded-[1.7.10]2.8.1-174-dev'
 	compile name: 'buildcraft-7.1.18-dev'
+	// API классы Galacticraft (IEntityBreathable) входят в MicdoodleCore,
+	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствовала в lib/)
 	compile name: 'MicdoodleCore-1.7-3.0.12.462-dev'
-	compile name: 'GalacticraftCore-1.7-3.0.12.462-dev'
 	compile name: 'InventoryTweaks-1.59-152-dev'
-	compile name: archivesBaseName + '-' + version + '-dev'
-	compile name: archivesBaseName + 'Generators-' + version + '-dev'
-	compile name: archivesBaseName + 'Tools-' + version + '-dev'
+	compile name: 'Mekanism-1.7.10-9.1.1.1031-dev'
+	compile name: 'MekanismGenerators-1.7.10-9.1.1.1031-dev'
+	compile name: 'MekanismTools-1.7.10-9.1.1.1031-dev'
 }
 
 jar {
 	manifest {
 		attributes 'FMLCorePlugin': 'mekanism.common.asm.LoadingHook'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'
-    }
+	}
 
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')
+	// официальный релизный джар; патченные классы из src/ перезаписывают его классы
+	from zipTree('lib/Mekanism-1.7.10-9.1.1.1031.jar')
 }

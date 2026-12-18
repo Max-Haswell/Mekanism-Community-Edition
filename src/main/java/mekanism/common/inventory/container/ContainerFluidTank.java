@@ -53,6 +53,17 @@ public class ContainerFluidTank extends Container
 		return tileEntity.isUseableByPlayer(entityplayer);
 	}
 
+	// TODO gamerforEA code start: серверное соответствие клиентским ограничениям GuiFluidTank
+	// (модифицированный клиент мог обходить клиентскую блокировку shift-click)
+	@Override
+	public ItemStack slotClick(int slotId, int button, int mode, EntityPlayer player)
+	{
+		if (mode == 1 || mode == 2)
+			return null;
+		return super.slotClick(slotId, button, mode, player);
+	}
+	// TODO gamerforEA code end
+
 	@Override
 	public ItemStack transferStackInSlot(EntityPlayer player, int slotID)
 	{

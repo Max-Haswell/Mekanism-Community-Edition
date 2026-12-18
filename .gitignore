@@ -1,0 +1,14 @@
+# Compiled output / build system
+bin/
+build/
+.gradle/
+out/
+eclipse/
+run/
+
+# IDE
+.idea/
+*.iml
+.project
+.classpath
+.settings/
