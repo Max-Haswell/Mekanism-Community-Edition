@@ -43,7 +43,7 @@
 | Minecraft | 1.7.10 | |
 | Minecraft Forge | 10.13.4.1614-1.7.10 | |
 | Java (JDK/JRE) | 8 | 1.7.10-стек не работает на JDK 9+ |
-| **EventHelper** | 1.7.10-1.11 | **Обязательно**, отдельным модом — в джар патча не входит; без него мод не загрузится (`required-after:EventHelper`) |
+| **EventHelper** | см. `lib/deps.json` (релизы [Max-Haswell/EventHelper](https://github.com/Max-Haswell/EventHelper)) | **Обязательно**, отдельным модом — в джар патча не входит; без него мод не загрузится (`required-after:EventHelper`) |
 | Mekanism (патч) | 9.10.53-patch1 | этот проект; содержит все классы Mekanism Community Edition 9.10.53 |
 
 ### Зависимости для сборки (`lib/`, flatDir)
@@ -52,28 +52,37 @@
 |---|---|
 | `Mekanism.Community.Edition-v9.10.53-ALL.jar` | релиз Mekanism Community Edition — вливается в итоговый jar (zipTree) |
 | `Mekanism.Community.Edition-v9.10.53-DEV.jar` | компиляция против классов CE (внутри — встроенные исходники CE для IDE) |
-| `EventHelper-1.7.10-1.11-dev.jar` (+ sources) | API патча (fake-игроки, конфиги, проверки событий) |
-| `CodeChickenLib-1.7.10-1.1.3.140-dev.jar` | интеграция CodeChicken |
-| `CodeChickenCore-1.7.10-1.0.4.29-dev.jar` | интеграция CodeChicken |
+| `EventHelper-dev.jar` | API патча (fake-игроки, конфиги, проверки событий); версия — в `lib/deps.json` |
+| `CodeChickenCore-dev.jar` | интеграция CodeChicken; **включает CodeChickenLib** (GTNH) |
 | `NotEnoughItems-1.7.10-1.0.3.74-dev.jar` | интеграция NEI |
-| `ForgeMultipart-1.7.10-1.2.0.347-dev.jar` | микрочастицы (кабели) |
+| `ForgeMultipart-dev.jar` | микрочастицы (кабели); GTNH |
 | `CoFHCore-[1.7.10]3.1.4-329-dev.jar` | RF-энергия (CoFH API) |
 | `EJML-core-0.26.jar` | математика (Induction Matrix) |
 | `industrialcraft-2-2.2.825-experimental-dev.jar` | интеграция IC2 (EU) |
-| `appliedenergistics2-rv3-beta-6-dev.jar` | интеграция AE2 |
+| `appliedenergistics2-dev.jar` | интеграция AE2; GTNH |
 | `MineFactoryReloaded-[1.7.10]2.8.1-174-dev.jar` | интеграция MFR |
-| `buildcraft-7.1.18-dev.jar` | интеграция BuildCraft |
-| `MicdoodleCore-1.7-3.0.12.462-dev.jar` | Galacticraft API (`IEntityBreathable` для робита) |
+| `buildcraft-dev.jar` | интеграция BuildCraft; GTNH |
+| `Galacticraft-dev.jar` | API Galacticraft (`IEntityBreathable` для робита); GTNH, **включает MicdoodleCore API** |
 | `InventoryTweaks-1.59-152-dev.jar` | интеграция Inventory Tweaks |
+
+Шесть джаров со стабильными именами (`EventHelper-dev`, `CodeChickenCore-dev`,
+`ForgeMultipart-dev`, `appliedenergistics2-dev`, `buildcraft-dev`,
+`Galacticraft-dev`) в git не хранятся (`.gitignore`): их скачивает
+`python3 ci/update_deps.py` (нужен авторизованный `gh`). CI выполняет эту
+команду перед каждой сборкой, а **релизная сборка** (коммит с `[release]`)
+дополнительно запускает `--check-latest` — перед сборкой релиза проверяются
+последние версии перечисленных модов, при наличии обновлений они скачиваются,
+собираются и публикуются вместе с релизом (версии фиксируются в `lib/deps.json`).
 
 Также для сборки нужны: **JDK 8**, Gradle 4.4.1+ (в wrapper'е — Gradle 5.6.4), доступ к
 `https://maven.minecraftforge.net` и `https://repo1.maven.org/maven2/` (используется форк
 ForgeGradle 1.2 — `com.anatawa12.forge:ForgeGradle`; официальный `1.2-SNAPSHOT` больше
 не скачивается).
 
-> Прежняя зависимость `GalacticraftCore-1.7-3.0.12.462-dev` из `lib/` отсутствовала и была
-> удалена: нужный API (`micdoodle8.mods.galacticraft.api.entity.IEntityBreathable`) входит
-> в MicdoodleCore.
+> `MicdoodleCore` и `CodeChickenLib` удалены из `lib/`: API MicdoodleCore
+> (`IEntityBreathable` и др.) входит в джар Galacticraft GTNH, а CodeChickenLib —
+> в джар CodeChickenCore GTNH (проверяется при скачивании, см. `require` в
+> `lib/deps.json`).
 
 > При обновлении на Community Edition все джары Mekanism 9.1.1.1031 удалены из `lib/`
 > (релизный, dev, dev-sources, Generators/Tools): их классы полностью заменены парой
@@ -89,10 +98,10 @@ ForgeGradle 1.2 — `com.anatawa12.forge:ForgeGradle`; официальный `1
 | MineFactoryReloaded | совместимость машин |
 | BuildCraft (+ API) | трубопроводы, пилы |
 | ComputerCraft | API компьютеров |
-| Galacticraft (+ MicdoodleCore) | робит может дышать в космосе |
-| CodeChickenLib / NotEnoughItems | JEI-подобный просмотр рецептов (1.7.10 — NEI) |
+| Galacticraft (GTNH) | робит может дышать в космосе |
+| CodeChickenCore (+ встроенный CodeChickenLib) / NotEnoughItems | JEI-подобный просмотр рецептов (1.7.10 — NEI) |
 | Inventory Tweaks | сортировка инвентаря |
-| ForgeMultipart / CodeChickenLib | мультичастицы (Universal Cable) |
+| ForgeMultipart / CodeChickenLib (входит в CodeChickenCore) | мультичастицы (Universal Cable) |
 | WorldGuard / GriefPrevention | защита регионов — через EventHelper |
 | MekanismGenerators, MekanismTools | входят в состав CE ALL — отдельные джары не нужны |
 

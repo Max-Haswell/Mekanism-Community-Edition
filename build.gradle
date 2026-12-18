@@ -132,20 +132,23 @@ sourceSets {
 }
 
 dependencies {
-	compile name: 'EventHelper-1.7.10-1.11-dev'
-	compile name: 'CodeChickenLib-1.7.10-1.1.3.140-dev'
-	compile name: 'CodeChickenCore-1.7.10-1.0.4.29-dev'
+	// Джары со стабильными именами; актуальные версии — в lib/deps.json.
+	// Их синхронизирует ci/update_deps.py: в CI докачивает недостающее,
+	// перед релизом (--check-latest) обновляет до последних версий релизов.
+	compile name: 'EventHelper-dev'
+	// CodeChickenCore (GTNH) включает CodeChickenLib — отдельный джар не нужен
+	compile name: 'CodeChickenCore-dev'
 	compile name: 'NotEnoughItems-1.7.10-1.0.3.74-dev'
-	compile name: 'ForgeMultipart-1.7.10-1.2.0.347-dev'
+	compile name: 'ForgeMultipart-dev'
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
 	compile name: 'EJML-core-0.26'
 	compile name: 'industrialcraft-2-2.2.825-experimental-dev'
-	compile name: 'appliedenergistics2-rv3-beta-6-dev'
+	compile name: 'appliedenergistics2-dev'
 	compile name: 'MineFactoryReloaded-[1.7.10]2.8.1-174-dev'
-	compile name: 'buildcraft-7.1.18-dev'
-	// API классы Galacticraft (IEntityBreathable) входят в MicdoodleCore,
-	// отдельный GalacticraftCore для сборки не нужен (прежняя зависимость отсутствует в lib/)
-	compile name: 'MicdoodleCore-1.7-3.0.12.462-dev'
+	compile name: 'buildcraft-dev'
+	// Galacticraft (GTNH): API (IEntityBreathable и др.) входит в основной джар,
+	// отдельный MicdoodleCore больше не нужен
+	compile name: 'Galacticraft-dev'
 	compile name: 'InventoryTweaks-1.59-152-dev'
 	// классы Mekanism Generators/Tools входят в CE ALL; для компиляции — CE DEV-джар
 	// (содержит те же SRG-классы + встроенные исходники CE для IDE)

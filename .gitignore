@@ -12,3 +12,17 @@ run/
 .project
 .classpath
 .settings/
+
+# Джары зависимостей, обновляемые ci/update_deps.py (версии — в lib/deps.json)
+lib/EventHelper-dev.jar
+lib/EventHelper-dev-sources.jar
+lib/appliedenergistics2-dev.jar
+lib/appliedenergistics2-dev-sources.jar
+lib/CodeChickenCore-dev.jar
+lib/CodeChickenCore-dev-sources.jar
+lib/ForgeMultipart-dev.jar
+lib/ForgeMultipart-dev-sources.jar
+lib/buildcraft-dev.jar
+lib/buildcraft-dev-sources.jar
+lib/Galacticraft-dev.jar
+lib/Galacticraft-dev-sources.jar
