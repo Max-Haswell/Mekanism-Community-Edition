@@ -18,10 +18,16 @@ jobs:
           distribution: temurin
           java-version: '8'
 
-      - name: Build client jar (без требования EventHelper)
+      - name: Gradle version
         run: |
           chmod +x gradlew
-          ./gradlew build -Pclient --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew --version 2>&1 | tee gradle-version.log
+
+      - name: Build client jar (без требования EventHelper)
+        run: |
+          set -o pipefail
+          ./gradlew build -Pclient --no-daemon --stacktrace 2>&1 | tee client-build.log
 
       - name: Verify client jar
         run: python3 ci/verify_jar.py build/libs/Mekanism-*-client.jar --client
@@ -34,7 +40,9 @@ jobs:
           if-no-files-found: error
 
       - name: Build server jar (требует EventHelper)
-        run: ./gradlew clean build --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew clean build --no-daemon --stacktrace 2>&1 | tee server-build.log
 
       - name: Verify server jar
         run: python3 ci/verify_jar.py build/libs/Mekanism-*-server.jar --server
@@ -45,3 +53,14 @@ jobs:
           name: mekanism-server
           path: build/libs/Mekanism-*-server.jar
           if-no-files-found: error
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            gradle-version.log
+            client-build.log
+            server-build.log
+          if-no-files-found: ignore
