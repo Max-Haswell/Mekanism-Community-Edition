@@ -5,7 +5,11 @@
     "file": "EventHelper-dev.jar",
     "asset": "EventHelper-{version}-dev.jar",
     "sources": "EventHelper-{version}-dev-sources.jar",
-    "require": ["com/gamerforea/eventhelper/util/EventUtils.class", "com/gamerforea/eventhelper/config/ConfigUtils.class", "com/gamerforea/eventhelper/nexus/NexusUtils.class"]
+    "require": [
+      "com/gamerforea/eventhelper/util/EventUtils.class",
+      "com/gamerforea/eventhelper/config/ConfigUtils.class",
+      "com/gamerforea/eventhelper/nexus/NexusUtils.class"
+    ]
   },
   "appliedenergistics2": {
     "repo": "gtnewhorizons/Applied-Energistics-2-Unofficial",
@@ -13,7 +17,9 @@
     "file": "appliedenergistics2-dev.jar",
     "asset": "appliedenergistics2-{version}-dev.jar",
     "sources": "appliedenergistics2-{version}-sources.jar",
-    "require": ["appeng/api/"]
+    "require": [
+      "appeng/api/"
+    ]
   },
   "CodeChickenCore": {
     "repo": "gtnewhorizons/CodeChickenCore",
@@ -21,7 +27,10 @@
     "file": "CodeChickenCore-dev.jar",
     "asset": "CodeChickenCore-{version}-dev.jar",
     "sources": "CodeChickenCore-{version}-sources.jar",
-    "require": ["codechicken/lib/", "codechicken/core/"]
+    "require": [
+      "codechicken/lib/",
+      "codechicken/core/"
+    ]
   },
   "ForgeMultipart": {
     "repo": "gtnewhorizons/ForgeMultipart",
@@ -29,7 +38,10 @@
     "file": "ForgeMultipart-dev.jar",
     "asset": "ForgeMultipart-{version}-dev.jar",
     "sources": "ForgeMultipart-{version}-sources.jar",
-    "require": ["codechicken/multipart/", "codechicken/microblock/"]
+    "require": [
+      "codechicken/multipart/",
+      "codechicken/microblock/"
+    ]
   },
   "BuildCraft": {
     "repo": "gtnewhorizons/BuildCraft",
@@ -37,7 +49,10 @@
     "file": "buildcraft-dev.jar",
     "asset": "buildcraft-{version}-dev.jar",
     "sources": "buildcraft-{version}-sources.jar",
-    "require": ["buildcraft/api/tools/IToolWrench.class", "buildcraft/api/fuels/"]
+    "require": [
+      "buildcraft/api/tools/IToolWrench.class",
+      "buildcraft/api/fuels/"
+    ]
   },
   "Galacticraft": {
     "repo": "gtnewhorizons/Galacticraft",
@@ -45,6 +60,9 @@
     "file": "Galacticraft-dev.jar",
     "asset": "Galacticraft-{version}-dev.jar",
     "sources": "Galacticraft-{version}-sources.jar",
-    "require": ["micdoodle8/mods/galacticraft/api/entity/IEntityBreathable.class", "micdoodle8/mods/galacticraft/api/world/ISolarLevel.class"]
+    "require": [
+      "micdoodle8/mods/galacticraft/api/entity/IEntityBreathable.class",
+      "micdoodle8/mods/galacticraft/api/world/ISolarLevel.class"
+    ]
   }
 }
