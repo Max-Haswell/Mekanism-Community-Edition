@@ -91,6 +91,16 @@ jobs:
             echo "lib/ уже синхронизирован, коммит не нужен"
           fi
 
+      # Диагностика падения :mergeJars — печатает classpath javaexec (::notice::)
+      - name: Diagnose mergeJars classpath
+        if: failure()
+        run: |
+          set +e
+          ./gradlew :mergeJars --no-daemon --info > mergejars-info.log 2>&1
+          ./gradlew -q dependencies --configuration comAnatawa12GradleForgeGradle1_2Separated > separated-deps.txt 2>&1
+          echo "::notice title=separated tree::$(tr '\n' '|' < separated-deps.txt | cut -c1-3000)"
+          python3 ci/diagnose_mergejars.py mergejars-info.log
+
       - name: Upload build logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -100,6 +110,8 @@ jobs:
             gradle-version.log
             client-build.log
             server-build.log
+            mergejars-info.log
+            separated-deps.txt
           if-no-files-found: ignore
 
       # ---- Релиз: срабатывает только если в сообщении коммита есть [release] ----
