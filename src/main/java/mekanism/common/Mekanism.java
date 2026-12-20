@@ -125,7 +125,9 @@ import cpw.mods.fml.common.registry.GameRegistry;
  * @author AidanBrady
  *
  */
-@Mod(modid = "Mekanism", name = "Mekanism", version = "9.10.53-patch1", guiFactory = "mekanism.client.gui.ConfigGuiFactory",
+// версия обязана быть ровно 9.10.53: суб-моды CE (MekaSuit, Nuclear) требуют
+// required-after:Mekanism@[9.10.53] — точный диапазон, суффикс -patch1 даёт MissingModsException
+@Mod(modid = "Mekanism", name = "Mekanism", version = "9.10.53", guiFactory = "mekanism.client.gui.ConfigGuiFactory",
 		dependencies = "required-after:EventHelper;after:ForgeMultipart;after:BuildCraft;after:BuildCraftAPI;after:IC2;after:CoFHCore;" +
 				"after:ComputerCraft;after:Galacticraft;after:MineTweaker3;after:etfuturum")
 public class Mekanism

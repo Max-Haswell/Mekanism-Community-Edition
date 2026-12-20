@@ -12,6 +12,7 @@
   * вариант соответствует флагу: заглушки EventHelper / mcmod.info / @Mod dependencies.
 """
 import glob
+import json
 import sys
 import zipfile
 
@@ -71,6 +72,23 @@ def main():
     mcmod = z.read("mcmod.info").decode("utf-8")
     mod_class = z.read("mekanism/common/Mekanism.class")
     stub_present = "com/gamerforea/eventhelper/fake/FakePlayerContainer.class" in names
+
+    # версия обязана быть ровно 9.10.53: суб-моды CE (MekaSuit, Nuclear) объявляют
+    # required-after:Mekanism@[9.10.53] — точный диапазон; суффикс вроде -patch1
+    # даёт MissingModsException при старте клиента и сервера
+    try:
+        meta_version = json.loads(mcmod)[0].get("version")
+    except Exception as exc:
+        meta_version = None
+        errors.append(f"mcmod.info не разобрался: {exc}")
+    need(
+        meta_version == "9.10.53",
+        f"mcmod.info version={meta_version!r}, а суб-моды CE требуют Mekanism@[9.10.53] точно",
+    )
+    need(
+        b"9.10.53-patch1" not in mod_class,
+        "@Mod version содержит 9.10.53-patch1 — суб-моды CE требуют Mekanism@[9.10.53] точно",
+    )
 
     if variant == "--client":
         need(stub_present, "нет заглушек EventHelper (src/stub) в клиентском джаре")

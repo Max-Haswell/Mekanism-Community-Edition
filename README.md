@@ -44,7 +44,7 @@
 | Minecraft Forge | 10.13.4.1614-1.7.10 | |
 | Java (JDK/JRE) | 8 | 1.7.10-стек не работает на JDK 9+ |
 | **EventHelper** | см. `lib/deps.json` (релизы [Max-Haswell/EventHelper](https://github.com/Max-Haswell/EventHelper)) | **Обязательно**, отдельным модом — в джар патча не входит; без него мод не загрузится (`required-after:EventHelper`) |
-| Mekanism (патч) | 9.10.53-patch1 | этот проект; содержит все классы Mekanism Community Edition 9.10.53 |
+| Mekanism (патч) | 9.10.53 | этот проект; содержит все классы Mekanism Community Edition 9.10.53. Суффиксы в версии запрещены: суб-моды CE требуют `Mekanism@[9.10.53]` точно |
 
 ### Зависимости для сборки (`lib/`, flatDir)
 
@@ -138,8 +138,10 @@ EventHelper, `@Mod(dependencies)` переведён в `after:EventHelper`. Н�
 клиентской версией** (дублирование классов `com.gamerforea.eventhelper.*`).
 
 Итоговый jar содержит все классы и ресурсы Mekanism Community Edition 9.10.53,
-перезаписанные классами из `src/`, плюс `mcmod.info` с версией `9.10.53-patch1` —
-так сервер легко отличает патч от официального CE-мода.
+перезаписанные классами из `src/`, плюс `mcmod.info` с версией `9.10.53` —
+суффиксы вроде `-patch1` нельзя: суб-моды CE (MekaSuit, Nuclear) объявляют
+`required-after:Mekanism@[9.10.53]` точно, и FML падает с MissingModsException.
+Патч отличается по описанию в `mcmod.info` и имени файла релиза.
 
 ## Конфигурация патча (`config/Mekanism.cfg`, категория EventHelper)
 
