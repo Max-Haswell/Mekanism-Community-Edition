@@ -1,7 +1,11 @@
 package mekanism.common.asm;
 
 import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
+import net.minecraft.launchwrapper.Launch;
+import net.minecraft.launchwrapper.LaunchClassLoader;
 
+import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,7 +27,15 @@ public class LoadingHook implements IFMLLoadingPlugin
     @Override
     public String[] getASMTransformerClass()
     {
-        return new String[] { "mekanism.common.asm.ApiForceTransformer" };
+        // НЕ регистрируем трансформер здесь: этот метод добавляет его В КОНЕЦ
+        // цепочки — после FML EventBusTransformer. Наш ApiForceTransformer обязан
+        // обрабатывать классы ДО него: EventBusTransformer внедряет в классы
+        // событий метод getListenerList(), а мы, стоя позже, затирали эту вставку
+        // сырыми байтами — слушатели попадали в корневой список событий и
+        // срабатывали на ЛЮБОМ событии (ClassCastException: чужое событие не
+        // приводится к MekanismAPI$BoxBlacklistEvent). Регистрация — в injectData,
+        // на первое место списка transformers.
+        return new String[0];
     }
 
     @Override
@@ -41,6 +53,26 @@ public class LoadingHook implements IFMLLoadingPlugin
     @Override
     public void injectData(Map<String, Object> data)
     {
+        try
+        {
+            // ставим ApiForceTransformer на ПЕРВОЕ место цепочки — до
+            // FML EventBusTransformer и всех остальных
+            Field field = LaunchClassLoader.class.getDeclaredField("transformers");
+            field.setAccessible(true);
+            List list = (List) field.get(Launch.classLoader);
+            list.add(0, new ApiForceTransformer());
+        }
+        catch (Throwable t)
+        {
+            // запасной вариант: добавление в конец цепочки
+            try
+            {
+                Launch.classLoader.registerTransformer(ApiForceTransformer.class.getName());
+            }
+            catch (Throwable ignored)
+            {
+            }
+        }
     }
 
     @Override
