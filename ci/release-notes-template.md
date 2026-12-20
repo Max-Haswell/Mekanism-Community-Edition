@@ -17,30 +17,6 @@
 | Minecraft Forge | 10.13.4.1614-1.7.10 |
 | EventHelper | {{EventHelper}} — только для серверной сборки; клиентская сборка не требует EventHelper |
 
-**Опциональные** (мод загрузится и без них; версии — те, под которые собран и проверен мод):
-
-| Мод | Версия |
-|---|---|
-| ForgeMultipart | {{ForgeMultipart}} |
-| BuildCraft (+ BuildCraft API) | {{BuildCraft}} |
-| IndustrialCraft 2 (experimental) | 2.2.825-experimental |
-| CoFHCore (RF-энергия) | 1.7.10-3.1.4-329 |
-| Galacticraft (GTNH; включает API MicdoodleCore) | {{Galacticraft}} |
-| ComputerCraft | версия не ограничена (интеграция через API) |
-| MineTweaker 3 | версия не ограничена (интеграция через API) |
-| Et Futurum | версия не ограничена (интеграция через API) |
-
-**Интеграции при наличии модов:**
-
-| Мод | Версия |
-|---|---|
-| Applied Energistics 2 | {{appliedenergistics2}} |
-| MineFactoryReloaded | 1.7.10-2.8.1-174 |
-| NotEnoughItems | 1.7.10-1.0.3.74 |
-| CodeChickenCore (включает CodeChickenLib) | {{CodeChickenCore}} |
-| Inventory Tweaks | 1.59-152 |
-| WorldGuard / GriefPrevention | через EventHelper {{EventHelper}} |
-
 ## Установка
 
 1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).
