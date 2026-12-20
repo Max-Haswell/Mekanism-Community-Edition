@@ -100,6 +100,22 @@ jobs:
           ./gradlew -q dependencies --configuration comAnatawa12GradleForgeGradle1_2Separated > separated-deps.txt 2>&1
           echo "::notice title=separated tree::$(tr '\n' '|' < separated-deps.txt | cut -c1-3000)"
           python3 ci/diagnose_mergejars.py mergejars-info.log
+          # net/minecraft классы в джарах lib/ (теневое переопределение forgeBin?)
+          for j in lib/*.jar; do
+            c=$(python3 -c "import zipfile;print(sum(1 for n in zipfile.ZipFile('$j').namelist() if n.startswith('net/minecraft/')))" 2>/dev/null)
+            if [ -n "$c" ] && [ "$c" != "0" ]; then
+              echo "::notice title=MC classes in $j::$c"
+            fi
+          done
+          # здоровье forgeBin: MCP-имена или SRG?
+          FB=$(find "$HOME/.gradle/caches" build -name "*forgeBin*.jar" 2>/dev/null | head -1)
+          echo "::notice title=forgeBin path::$FB"
+          if [ -n "$FB" ]; then
+            javap -p -classpath "$FB" net.minecraft.entity.player.EntityPlayer 2>&1 | grep -E "openContainer|field_71071|ClassNotFound|class net" | head -4 | tr '\n' '|' > /tmp/jp1
+            echo "::notice title=EntityPlayer в forgeBin::$(cat /tmp/jp1)"
+            javap -p -classpath "$FB" net.minecraft.world.World 2>&1 | grep -E "isRemote|field_72986|ClassNotFound" | head -4 | tr '\n' '|' > /tmp/jp2
+            echo "::notice title=World в forgeBin::$(cat /tmp/jp2)"
+          fi
 
       - name: Upload build logs
         if: failure()
