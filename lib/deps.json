@@ -67,7 +67,7 @@
   },
   "CoFHCore": {
     "repo": "Max-Haswell/Thermal-Mods",
-    "version": "v6",
+    "version": "v7",
     "prefix": "CoFHCore",
     "asset_regex": "^CoFHCore-.*-server\\.jar$",
     "require": [
