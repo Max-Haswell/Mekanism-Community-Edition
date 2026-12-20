@@ -1,6 +1,6 @@
 package mekanism.common.asm;
 
-import cpw.mods.fml.common.asm.IClassTransformer;
+import net.minecraft.launchwrapper.IClassTransformer;
 import net.minecraft.launchwrapper.Launch;
 
 import java.io.ByteArrayOutputStream;

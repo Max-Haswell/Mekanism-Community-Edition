@@ -1,5 +1,6 @@
 package mekanism.common.asm;
 
+import cpw.mods.fml.relauncher.FMLCorePluginContainsFMLMod;
 import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
 
 import java.util.Map;
@@ -16,7 +17,7 @@ import java.util.Map;
  */
 @IFMLLoadingPlugin.Name("MekanismCommunityEdition")
 @IFMLLoadingPlugin.MCVersion("1.7.10")
-@IFMLLoadingPlugin.FMLCorePluginContainsFMLMod
+@FMLCorePluginContainsFMLMod
 public class LoadingHook implements IFMLLoadingPlugin
 {
     @Override
@@ -38,7 +39,7 @@ public class LoadingHook implements IFMLLoadingPlugin
     }
 
     @Override
-    public void injectData(Map<String, String> data)
+    public void injectData(Map<String, Object> data)
     {
     }
 
