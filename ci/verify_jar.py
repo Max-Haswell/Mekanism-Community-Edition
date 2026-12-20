@@ -6,6 +6,9 @@
 Проверяет:
   * в джаре есть все классы CE-базы (zipTree сработал) и патченные классы из src/;
   * reobf применился (по нашим классам распределены SRG-имена func_*/field_*);
+  * манифест НЕ объявляет coremod (FMLCorePlugin): в CE нет класса
+    mekanism.common.asm.LoadingHook, и объявление вызывало бы ошибку
+    ClassNotFound при загрузке сервера;
   * вариант соответствует флагу: заглушки EventHelper / mcmod.info / @Mod dependencies.
 """
 import glob
@@ -49,6 +52,21 @@ def main():
         if n.startswith("mekanism/") and n.endswith(".class"):
             func_count += z.read(n).count(b"func_")
     need(func_count > 20, f"reobf не применился: func_-имён в наших классах всего {func_count}")
+
+    # манифест не должен объявлять coremod: класса LoadingHook в CE нет,
+    # иначе FML падает с ClassNotFoundException при старте (лог сервера)
+    need("META-INF/MANIFEST.MF" in names, "в джаре нет META-INF/MANIFEST.MF")
+    if "META-INF/MANIFEST.MF" in names:
+        mf = z.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
+        need(
+            "FMLCorePlugin" not in mf,
+            "манифест объявляет coremod (FMLCorePlugin), но класс "
+            "mekanism.common.asm.LoadingHook в джаре отсутствует",
+        )
+        need(
+            "LoadingHook" not in mf,
+            "манифест ссылается на LoadingHook, которого нет в джаре",
+        )
 
     mcmod = z.read("mcmod.info").decode("utf-8")
     mod_class = z.read("mekanism/common/Mekanism.class")
