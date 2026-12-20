@@ -49,7 +49,7 @@ def commits_table(prev, repo, head):
         )
     ]
     if not kept:
-        return NO_CHANGES
+        return HEADER + "\n| 1 | Изменений нет | — |"
     rows = []
     for i, c in enumerate(kept[:MAX_ROWS], 1):
         msg = (c.get("msg") or "").strip() or "(пустое сообщение)"
