@@ -210,7 +210,10 @@ jar {
 	// NuclearCraft врезает старую копию API (без METHANE_BURN_TIME) — при
 	// «неудачном» порядке загрузки jar'ов CE-код падал с NoSuchFieldError
 	manifest {
-		attributes 'FMLCorePlugin': 'mekanism.common.asm.LoadingHook'
+		// FMLCorePluginContainsFMLMod: без этого атрибута FML не станет искать
+		// @Mod-классы в jar, который объявляет coremod (мод просто не загрузится)
+		attributes 'FMLCorePlugin': 'mekanism.common.asm.LoadingHook',
+				'FMLCorePluginContainsFMLMod': 'true'
 	}
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	// релизный джар Mekanism Community Edition; патченные классы из src/ перезаписывают его классы

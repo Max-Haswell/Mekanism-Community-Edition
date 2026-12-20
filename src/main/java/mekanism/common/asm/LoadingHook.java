@@ -1,6 +1,5 @@
 package mekanism.common.asm;
 
-import cpw.mods.fml.relauncher.FMLCorePluginContainsFMLMod;
 import cpw.mods.fml.relauncher.IFMLLoadingPlugin;
 
 import java.util.Map;
@@ -15,9 +14,10 @@ import java.util.Map;
  * Трансформер всегда отдаёт классы mekanism.api.* из нашего релизного jar —
  * независимо от порядка загрузки jar'ов.
  */
+// FMLCorePluginContainsFMLMod в 1.7.10 — атрибут манифеста (см. jar{} в build.gradle),
+// а не аннотация: без него FML не станет искать @Mod в этом jar
 @IFMLLoadingPlugin.Name("MekanismCommunityEdition")
 @IFMLLoadingPlugin.MCVersion("1.7.10")
-@FMLCorePluginContainsFMLMod
 public class LoadingHook implements IFMLLoadingPlugin
 {
     @Override

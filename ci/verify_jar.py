@@ -66,6 +66,11 @@ def main():
             "FMLCorePlugin: mekanism.common.asm.LoadingHook" in mf,
             "манифест не объявляет FMLCorePlugin: mekanism.common.asm.LoadingHook",
         )
+        need(
+            "FMLCorePluginContainsFMLMod" in mf,
+            "в манифесте нет FMLCorePluginContainsFMLMod — FML не найдёт @Mod-классы "
+            "в jar, объявляющем coremod, и мод не загрузится",
+        )
     need(
         "mekanism/common/asm/LoadingHook.class" in names,
         "нет mekanism/common/asm/LoadingHook.class (манифест ссылается на отсутствующий класс)",
