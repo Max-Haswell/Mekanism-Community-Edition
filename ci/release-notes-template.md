@@ -7,16 +7,6 @@
 | 3 | Серверная блокировка shift-click/hotbar в контейнерах Factory/ChemicalWasher/FluidTank (раньше защита была только клиентской) и обход иерархии классов в ModUtils.getOpenedTile | [cb374e4](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/cb374e4) |
 | 4 | Две версии сборки: клиентская не требует EventHelper (заглушки встроены в джар), серверная требует EventHelper; сборка и проверка обоих джаров в GitHub Actions | [39c6723](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/39c6723) |
 
-## Зависимости
-
-**Обязательные:**
-
-| Компонент | Версия |
-|---|---|
-| Minecraft | 1.7.10 |
-| Minecraft Forge | 10.13.4.1614-1.7.10 |
-| EventHelper | {{EventHelper}} — только для серверной сборки; клиентская сборка не требует EventHelper |
-
 ## Установка
 
 1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).
