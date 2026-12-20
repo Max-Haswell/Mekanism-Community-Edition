@@ -6,9 +6,10 @@
 Проверяет:
   * в джаре есть все классы CE-базы (zipTree сработал) и патченные классы из src/;
   * reobf применился (по нашим классам распределены SRG-имена func_*/field_*);
-  * манифест НЕ объявляет coremod (FMLCorePlugin): в CE нет класса
-    mekanism.common.asm.LoadingHook, и объявление вызывало бы ошибку
-    ClassNotFound при загрузке сервера;
+  * манифест объявляет coremod (FMLCorePlugin: mekanism.common.asm.LoadingHook),
+    и классы LoadingHook/ApiForceTransformer в джаре есть: трансформер отдаёт
+    mekanism.api.* из нашего jar (NuclearCraft врезает старую копию API без
+    METHANE_BURN_TIME → NoSuchFieldError в CommonProxy);
   * вариант соответствует флагу: заглушки EventHelper / mcmod.info / @Mod dependencies.
 """
 import glob
@@ -54,20 +55,29 @@ def main():
             func_count += z.read(n).count(b"func_")
     need(func_count > 20, f"reobf не применился: func_-имён в наших классах всего {func_count}")
 
-    # манифест не должен объявлять coremod: класса LoadingHook в CE нет,
-    # иначе FML падает с ClassNotFoundException при старте (лог сервера)
+    # coremod обязателен: ApiForceTransformer заставляет mekanism.api.* грузиться
+    # из нашего jar (NuclearCraft врезает старую копию API без METHANE_BURN_TIME →
+    # NoSuchFieldError в CommonProxy). Манифест обязан объявлять класс, иначе FML
+    # его не загрузит, а классы обязаны быть в джаре, иначе будет ClassNotFound.
     need("META-INF/MANIFEST.MF" in names, "в джаре нет META-INF/MANIFEST.MF")
     if "META-INF/MANIFEST.MF" in names:
         mf = z.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
         need(
-            "FMLCorePlugin" not in mf,
-            "манифест объявляет coremod (FMLCorePlugin), но класс "
-            "mekanism.common.asm.LoadingHook в джаре отсутствует",
+            "FMLCorePlugin: mekanism.common.asm.LoadingHook" in mf,
+            "манифест не объявляет FMLCorePlugin: mekanism.common.asm.LoadingHook",
         )
-        need(
-            "LoadingHook" not in mf,
-            "манифест ссылается на LoadingHook, которого нет в джаре",
-        )
+    need(
+        "mekanism/common/asm/LoadingHook.class" in names,
+        "нет mekanism/common/asm/LoadingHook.class (манифест ссылается на отсутствующий класс)",
+    )
+    need(
+        "mekanism/common/asm/ApiForceTransformer.class" in names,
+        "нет mekanism/common/asm/ApiForceTransformer.class",
+    )
+    need(
+        "mekanism/api/MekanismConfig$general.class" in names,
+        "нет mekanism/api/MekanismConfig$general.class (zipTree не скопировал API)",
+    )
 
     mcmod = z.read("mcmod.info").decode("utf-8")
     mod_class = z.read("mekanism/common/Mekanism.class")

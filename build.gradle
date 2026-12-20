@@ -206,11 +206,18 @@ def patchModClass = { byte[] classBytes ->
 }
 
 jar {
-	// coremod-манифест (FMLCorePlugin: mekanism.common.asm.LoadingHook) убран:
-	// в Mekanism Community Edition класс LoadingHook отсутствует
+	// coremod: ApiForceTransformer отдаёт классы mekanism.api.* из нашего jar.
+	// NuclearCraft врезает старую копию API (без METHANE_BURN_TIME) — при
+	// «неудачном» порядке загрузки jar'ов CE-код падал с NoSuchFieldError
+	manifest {
+		attributes 'FMLCorePlugin': 'mekanism.common.asm.LoadingHook'
+	}
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	// релизный джар Mekanism Community Edition; патченные классы из src/ перезаписывают его классы
-	from zipTree('lib/Mekanism.Community.Edition-v9.10.53-ALL.jar')
+	from(zipTree('lib/Mekanism.Community.Edition-v9.10.53-ALL.jar')) {
+		// манифест пишет Gradle (см. manifest{} выше), а не CE-база
+		exclude 'META-INF/MANIFEST.MF'
+	}
 
 	if (clientBuild) {
 		dependsOn 'compileStubJava'
