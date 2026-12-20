@@ -13,7 +13,7 @@
   },
   "appliedenergistics2": {
     "repo": "gtnewhorizons/Applied-Energistics-2-Unofficial",
-    "version": "rv3-beta-1108-GTNH",
+    "version": "rv3-beta-1109-GTNH",
     "prefix": "appliedenergistics2",
     "asset": "appliedenergistics2-{version}-dev.jar",
     "sources": "appliedenergistics2-{version}-sources.jar",
@@ -67,7 +67,7 @@
   },
   "CoFHCore": {
     "repo": "Max-Haswell/Thermal-Mods",
-    "version": "v2",
+    "version": "v4",
     "prefix": "CoFHCore",
     "asset_regex": "^CoFHCore-.*-server\\.jar$",
     "require": [
