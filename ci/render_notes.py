@@ -39,10 +39,12 @@ def commits_table(prev, repo, head):
     except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as e:
         raise RuntimeError("не удалось получить коммиты %s...%s: %s" % (prev, head, e))
 
-    # служебная синхронизация зависимостей в заметки не выводится
+    # служебные коммиты (синхронизация зависимостей, правки самих заметок) не выводятся
     kept = [
         c for c in commits
-        if not ((c.get("msg") or "").strip().startswith("ci: синхронизация"))
+        if not (c.get("msg") or "").strip().startswith(
+            ("ci: синхронизация", "Релизные заметки:")
+        )
     ]
     if not kept:
         return "| 1 | Изменений нет | — |"
