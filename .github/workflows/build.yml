@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -la dist/
-          TAG=v9.10.53-patch1
+          TAG=v1
           TITLE='Mekanism Community Edition - v1'
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Mekanism.Community.Edition-v1-*.jar
