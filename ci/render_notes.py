@@ -23,12 +23,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_FALLBACK = "Max-Haswell/Mekanism-Community-Edition"
 MAX_ROWS = 40
+HEADER = "| # | Описание изменения | Коммит |\n|---|---|---|"
+NO_CHANGES = "Только описание релиза — изменений кода нет."
 
 
 def commits_table(prev, repo, head):
     """Таблица коммитов от prev до head через GitHub Compare API."""
     if not prev:
-        return "| 1 | Первая публикация релиза | — |"
+        return HEADER + "\n| 1 | Первая публикация релиза | — |"
     jq = '.commits | map({sha: .sha[0:7], msg: (.commit.message | split("\\n")[0])})'
     try:
         out = subprocess.run(
@@ -47,7 +49,7 @@ def commits_table(prev, repo, head):
         )
     ]
     if not kept:
-        return "| 1 | Изменений нет | — |"
+        return NO_CHANGES
     rows = []
     for i, c in enumerate(kept[:MAX_ROWS], 1):
         msg = (c.get("msg") or "").strip() or "(пустое сообщение)"
@@ -62,7 +64,7 @@ def commits_table(prev, repo, head):
         )
     if len(kept) > MAX_ROWS:
         rows.append("| — | … и ещё %d коммитов | — |" % (len(kept) - MAX_ROWS))
-    return "\n".join(rows)
+    return HEADER + "\n" + "\n".join(rows)
 
 
 def main():
