@@ -20,13 +20,13 @@ jobs:
           distribution: temurin
           java-version: '8'
 
-      # Синхронизация lib/ с deps.json: докачивает недостающие джары;
-      # для релизных сборок ([release] в коммите) дополнительно --check-latest —
-      # обновление до последних версий релизов перед сборкой.
+      # Синхронизация lib/ с deps.json: докачивает недостающие джары и всегда
+      # проверяет последние версии (--check-latest) — сборка выпускается
+      # с актуальными зависимостями.
       - name: Sync dependency jars
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHECK_LATEST: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[release]') }}
+          CHECK_LATEST: 'true'
         run: python3 ci/update_deps.py
 
       - name: Gradle version
@@ -130,49 +130,67 @@ jobs:
             separated-deps.txt
           if-no-files-found: ignore
 
-      # ---- Релиз: срабатывает только если в сообщении коммита есть [release] ----
-      # Имена ассетов: Mekanism.Community.Edition-v1-{client,server}.jar
+      # ---- Релиз: каждая успешная сборка автоматически публикует новую
+      # версию vN+1 (следующий номер после последнего релиза).
+      # Имена ассетов: Mekanism.Community.Edition-vN-{client,server}.jar
+      - name: Determine release version
+        id: relver
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          max=0
+          while IFS= read -r t; do
+            if [[ "$t" =~ ^v([0-9]+)$ ]]; then
+              n=$((10#${BASH_REMATCH[1]}))
+              if (( n > max )); then max=$n; fi
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          echo "tag=v$((max + 1))" >> "$GITHUB_OUTPUT"
+          echo "следующий релиз: v$((max + 1))"
+
       - name: Collect release jars
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+        env:
+          TAG: ${{ steps.relver.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp build/libs/Mekanism-*-server.jar dist/Mekanism.Community.Edition-v1-server.jar
+          cp build/libs/Mekanism-*-server.jar "dist/Mekanism.Community.Edition-${TAG}-server.jar"
 
       - name: Download client jar for release
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
         uses: actions/download-artifact@v4
         with:
           name: mekanism-client
           path: dist
 
       - name: Rename client jar for release
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+        env:
+          TAG: ${{ steps.relver.outputs.tag }}
         run: |
           set -euo pipefail
-          mv dist/Mekanism-*-client.jar dist/Mekanism.Community.Edition-v1-client.jar
+          mv dist/Mekanism-*-client.jar "dist/Mekanism.Community.Edition-${TAG}-client.jar"
 
       - name: Render release notes
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+        env:
+          RELEASE_TAG: ${{ steps.relver.outputs.tag }}
         run: python3 ci/render_notes.py ci/release-notes-template.md dist/notes.md
 
       - name: Create GitHub release
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.relver.outputs.tag }}
         run: |
           set -euo pipefail
           ls -la dist/
-          TAG=v1
-          TITLE='Mekanism Community Edition - v1'
+          TITLE="Mekanism Community Edition - ${TAG}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/Mekanism.Community.Edition-v1-*.jar
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "dist/Mekanism.Community.Edition-${TAG}-"*.jar
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file dist/notes.md
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
               --notes-file dist/notes.md \
-              dist/Mekanism.Community.Edition-v1-*.jar
+              "dist/Mekanism.Community.Edition-${TAG}-"*.jar
           fi
-          echo "release ok"
+          echo "release ok: $TAG"

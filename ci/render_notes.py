@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """Генерация заметок релиза из шаблона и lib/deps.json.
 
-Использование: render_notes.py <шаблон.md> <выход.md>
-{{Ключ}} заменяется на deps.json[Ключ].version (без ведущей 'v').
+Использование: RELEASE_TAG=vN python3 ci/render_notes.py <шаблон.md> <выход.md>
+{{TAG}} заменяется на выпускаемую версию из окружения RELEASE_TAG;
+{{Ключ}} — на deps.json[Ключ].version (без ведущей 'v').
 Если в шаблоне остаются неподставленные {{...}} — выход с ошибкой.
 """
 import json
@@ -19,6 +20,7 @@ def main():
         print(__doc__, file=sys.stderr)
         return 2
     tpl_path, out_path = sys.argv[1], sys.argv[2]
+    tag = os.environ.get("RELEASE_TAG", "")
 
     with open(os.path.join(ROOT, "lib", "deps.json"), encoding="utf-8") as f:
         deps = json.load(f)
@@ -28,6 +30,10 @@ def main():
 
     def subst(m):
         key = m.group(1)
+        if key == "TAG":
+            if not tag:
+                raise KeyError("{{TAG}} в шаблоне, но окружение RELEASE_TAG не задано")
+            return tag
         if key not in deps:
             raise KeyError("нет ключа %r в lib/deps.json" % key)
         return deps[key]["version"].lstrip("v")
