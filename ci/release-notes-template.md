@@ -2,10 +2,7 @@
 
 | # | Описание изменения | Коммит |
 |---|---|---|
-| 1 | База обновлена с Mekanism 9.1.1.1031 до Mekanism Community Edition 9.10.53 | [b483f75](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/b483f75) |
-| 2 | Патч перенесён на CE: fill-фикс стаков контейнеров (FluidTank/DynamicTank), cantBreak вместо BreakEvent в цифровом шахтёре, профиль безопасности Robit с NBT-персистентностью, player-пламбинг LaserManager поверх CE-диссипации | [60585ab](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/60585ab) |
-| 3 | Серверная блокировка shift-click/hotbar в контейнерах Factory/ChemicalWasher/FluidTank (раньше защита была только клиентской) и обход иерархии классов в ModUtils.getOpenedTile | [cb374e4](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/cb374e4) |
-| 4 | Две версии сборки: клиентская не требует EventHelper (заглушки встроены в джар), серверная требует EventHelper; сборка и проверка обоих джаров в GitHub Actions | [39c6723](https://github.com/Max-Haswell/Mekanism-Community-Edition/commit/39c6723) |
+{{COMMITS}}
 
 ## Установка
 

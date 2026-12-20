@@ -2,17 +2,62 @@
 # -*- coding: utf-8 -*-
 """Генерация заметок релиза из шаблона и lib/deps.json.
 
-Использование: RELEASE_TAG=vN python3 ci/render_notes.py <шаблон.md> <выход.md>
-{{TAG}} заменяется на выпускаемую версию из окружения RELEASE_TAG;
-{{Ключ}} — на deps.json[Ключ].version (без ведущей 'v').
+Использование:
+    RELEASE_TAG=vN RELEASE_PREV_TAG=vN-1 python3 ci/render_notes.py <шаблон.md> <выход.md>
+
+Подстановки:
+  {{TAG}}     — выпускаемая версия из окружения RELEASE_TAG;
+  {{COMMITS}} — строки таблицы «Внесённые изменения»: коммиты диапазона
+                RELEASE_PREV_TAG...GITHUB_SHA (GitHub Compare API, `gh`);
+                если RELEASE_PREV_TAG пуст — «Первая публикация релиза»;
+  {{Ключ}}    — deps.json[Ключ].version (без ведущей 'v').
+
 Если в шаблоне остаются неподставленные {{...}} — выход с ошибкой.
 """
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO_FALLBACK = "Max-Haswell/Mekanism-Community-Edition"
+MAX_ROWS = 40
+
+
+def commits_table(prev, repo, head):
+    """Таблица коммитов от prev до head через GitHub Compare API."""
+    if not prev:
+        return "| 1 | Первая публикация релиза | — |"
+    jq = '.commits | map({sha: .sha[0:7], msg: (.commit.message | split("\\n")[0])})'
+    try:
+        out = subprocess.run(
+            ["gh", "api", "repos/%s/compare/%s...%s" % (repo, prev, head), "--jq", jq],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        commits = json.loads(out)
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as e:
+        raise RuntimeError("не удалось получить коммиты %s...%s: %s" % (prev, head, e))
+
+    rows = []
+    for i, c in enumerate(commits[:MAX_ROWS], 1):
+        msg = (c.get("msg") or "").strip() or "(пустое сообщение)"
+        if msg.startswith("ci: синхронизация"):
+            msg = "Авто-обновление зависимостей (lib/, deps.json, build.gradle)"
+        if len(msg) > 160:
+            msg = msg[:157] + "…"
+        # сообщение коммита не должно ронять проверку неподставленных {{...}}
+        msg = msg.replace("{{", "{\u200b").replace("}}", "\u200b}")
+        msg = msg.replace("|", "\\|")
+        rows.append(
+            "| %d | %s | [%s](https://github.com/%s/commit/%s) |"
+            % (i, msg, c["sha"], repo, c["sha"])
+        )
+    if not rows:
+        return "| 1 | Изменений нет | — |"
+    if len(commits) > MAX_ROWS:
+        rows.append("| — | … и ещё %d коммитов | — |" % (len(commits) - MAX_ROWS))
+    return "\n".join(rows)
 
 
 def main():
@@ -21,6 +66,14 @@ def main():
         return 2
     tpl_path, out_path = sys.argv[1], sys.argv[2]
     tag = os.environ.get("RELEASE_TAG", "")
+    prev = os.environ.get("RELEASE_PREV_TAG", "")
+    repo = os.environ.get("GITHUB_REPOSITORY", REPO_FALLBACK)
+    head = os.environ.get("GITHUB_SHA", "")
+    if not head:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
 
     with open(os.path.join(ROOT, "lib", "deps.json"), encoding="utf-8") as f:
         deps = json.load(f)
@@ -28,19 +81,25 @@ def main():
               encoding="utf-8") as f:
         text = f.read()
 
+    cache = {}
+
     def subst(m):
         key = m.group(1)
         if key == "TAG":
             if not tag:
                 raise KeyError("{{TAG}} в шаблоне, но окружение RELEASE_TAG не задано")
             return tag
+        if key == "COMMITS":
+            if "commits" not in cache:
+                cache["commits"] = commits_table(prev, repo, head)
+            return cache["commits"]
         if key not in deps:
             raise KeyError("нет ключа %r в lib/deps.json" % key)
         return deps[key]["version"].lstrip("v")
 
     try:
         text = re.sub(r"\{\{(\w+)\}\}", subst, text)
-    except KeyError as e:
+    except (KeyError, RuntimeError) as e:
         print(str(e), file=sys.stderr)
         return 1
 

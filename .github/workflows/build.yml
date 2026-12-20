@@ -146,8 +146,11 @@ jobs:
               if (( n > max )); then max=$n; fi
             fi
           done < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          prev=""
+          if (( max > 0 )); then prev="v$max"; fi
           echo "tag=v$((max + 1))" >> "$GITHUB_OUTPUT"
-          echo "следующий релиз: v$((max + 1))"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "следующий релиз: v$((max + 1)) (предыдущий: ${prev:-нет})"
 
       - name: Collect release jars
         env:
@@ -172,7 +175,9 @@ jobs:
 
       - name: Render release notes
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.relver.outputs.tag }}
+          RELEASE_PREV_TAG: ${{ steps.relver.outputs.prev }}
         run: python3 ci/render_notes.py ci/release-notes-template.md dist/notes.md
 
       - name: Create GitHub release
