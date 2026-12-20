@@ -72,6 +72,9 @@
     "asset_regex": "^CoFHCore-.*-server\\.jar$",
     "require": [
       "cofh/api/"
+    ],
+    "strip": [
+      "net/minecraft/"
     ]
   },
   "NotEnoughItems": {

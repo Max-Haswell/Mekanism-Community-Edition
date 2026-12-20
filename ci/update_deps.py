@@ -130,6 +130,41 @@ def validate(name, data, dep):
             pass  # некорректный JSON mcmod.info — не критично, require уже прошёл
 
 
+def strip_jar(path, prefixes):
+    """Вырезает из джара записи с указанными префиксами (strip в deps.json).
+
+    Например, CoFHCore-server содержит классы net/minecraft/, которые в
+    classpath затеняют forgeBin — javac не находит поля MCP-имён. MC-типы
+    он берёт из forgeBin, поэтому вырезание безопасно.
+    """
+    if not prefixes or not os.path.isfile(path):
+        return 0
+    try:
+        zin = zipfile.ZipFile(path)
+    except Exception:
+        return 0
+    with zin:
+        names = zin.namelist()
+        drop = {n for n in names if any(n.startswith(p) for p in prefixes)}
+        if not drop:
+            return 0
+
+        def is_sig(n):
+            u = n.upper()
+            return u.startswith("META-INF/") and u.endswith((".SF", ".RSA", ".DSA"))
+
+        tmp = path + ".strip-tmp"
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                n = info.filename
+                if n in drop or is_sig(n):
+                    continue
+                zout.writestr(info, zin.read(n))
+        os.replace(tmp, path)
+    print("  strip %s: удалено записей %d" % (os.path.basename(path), len(drop)))
+    return len(drop)
+
+
 def sync_gradle(dep, filename):
     """Гарантирует в build.gradle строку compile name: '<имя без .jar>'."""
     with open(GRADLE_PATH, encoding="utf-8") as f:
@@ -204,6 +239,7 @@ def main():
                         os.remove(old_src)
             with open(os.path.join(LIB_DIR, fname), "wb") as f:
                 f.write(data)
+            strip_jar(os.path.join(LIB_DIR, fname), dep.get("strip"))
             # исходники — по возможности (могут отсутствовать у релиза)
             src = sources_name(dep, new_version)
             if src:
@@ -232,6 +268,9 @@ def main():
                 fname = have[0] if have else expected_name(dep, dep["version"])
             if fname and sync_gradle(dep, fname):
                 gradle_changed = True
+            # идемпотентный strip для уже лежащих в репозитории джаров
+            if fname:
+                strip_jar(os.path.join(LIB_DIR, fname), dep.get("strip"))
         except Exception as e:
             errors += 1
             print("  ОШИБКА build.gradle %s: %s" % (name, e), file=sys.stderr)
