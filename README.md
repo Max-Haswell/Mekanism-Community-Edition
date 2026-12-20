@@ -54,21 +54,22 @@
 | `Mekanism.Community.Edition-v9.10.53-DEV.jar` | компиляция против классов CE (внутри — встроенные исходники CE для IDE) |
 | `EventHelper-v1.13.12-dev.jar` | API патча (fake-игроки, конфиги, проверки событий) |
 | `CodeChickenCore-1.5.3-dev.jar` | интеграция CodeChicken (GTNH); **включает CodeChickenLib** |
-| `NotEnoughItems-1.7.10-1.0.3.74-dev.jar` | интеграция NEI |
+| `NotEnoughItems-2.9.35-GTNH-dev.jar` | интеграция NEI (GTNH) |
 | `ForgeMultipart-2.0.1-dev.jar` | микрочастицы (кабели); GTNH |
-| `CoFHCore-[1.7.10]3.1.4-329-dev.jar` | RF-энергия (CoFH API) |
+| `CoFHCore-v3.1.4-330-server.jar` | RF-энергия (CoFH API); форк [Max-Haswell/Thermal-Mods](https://github.com/Max-Haswell/Thermal-Mods) |
 | `EJML-core-0.26.jar` | математика (Induction Matrix) |
-| `industrialcraft-2-2.2.825-experimental-dev.jar` | интеграция IC2 (EU) |
+| `Industrial.Craft.2-v2.2.945-dev.jar` | интеграция IC2 (EU); форк [Max-Haswell/Industrial-Craft-2](https://github.com/Max-Haswell/Industrial-Craft-2) |
 | `appliedenergistics2-rv3-beta-1108-GTNH-dev.jar` | интеграция AE2; GTNH |
 | `MineFactoryReloaded-[1.7.10]2.8.1-174-dev.jar` | интеграция MFR |
 | `buildcraft-7.2.2-dev.jar` | интеграция BuildCraft; GTNH |
 | `Galacticraft-3.5.7-GTNH-dev.jar` | API Galacticraft (`IEntityBreathable` для робита); GTNH, **включает MicdoodleCore API** |
 | `InventoryTweaks-1.59-152-dev.jar` | интеграция Inventory Tweaks |
 
-Версионные джары шести зависимостей (EventHelper, CodeChickenCore,
-ForgeMultipart, Applied Energistics 2, BuildCraft, Galacticraft)
-синхронизирует `python3 ci/update_deps.py` (нужен авторизованный `gh`):
-недостающие джары скачиваются за версии из `lib/deps.json`, имя файла всегда
+Девять зависимостей синхронизирует `python3 ci/update_deps.py` (нужен
+авторизованный `gh`): EventHelper, Applied Energistics 2, CodeChickenCore,
+ForgeMultipart, BuildCraft, Galacticraft, CoFHCore (форк Max-Haswell/Thermal-Mods),
+NotEnoughItems (GTNH) и IndustrialCraft 2 (форк Max-Haswell/Industrial-Craft-2).
+Недостающие джары скачиваются за версии из `lib/deps.json`, имя файла всегда
 содержит версию (например `buildcraft-7.2.2-dev.jar`). CI выполняет эту
 команду перед каждой сборкой, а **релизная сборка** (коммит с `[release]`)
 дополнительно запускает `--check-latest` — перед сборкой релиза проверяются

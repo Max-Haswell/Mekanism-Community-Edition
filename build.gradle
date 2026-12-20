@@ -138,11 +138,12 @@ dependencies {
 	compile name: 'EventHelper-v1.13.12-dev'
 	// CodeChickenCore (GTNH) включает CodeChickenLib — отдельный джар не нужен
 	compile name: 'CodeChickenCore-1.5.3-dev'
-	compile name: 'NotEnoughItems-1.7.10-1.0.3.74-dev'
+	compile name: 'NotEnoughItems-2.9.35-GTNH-dev'
 	compile name: 'ForgeMultipart-2.0.1-dev'
-	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
+	// форк Max-Haswell/Thermal-Mods (авто-обновление через deps.json)
+	compile name: 'CoFHCore-v3.1.4-330-server'
 	compile name: 'EJML-core-0.26'
-	compile name: 'industrialcraft-2-2.2.825-experimental-dev'
+	compile name: 'Industrial.Craft.2-v2.2.945-dev'
 	compile name: 'appliedenergistics2-rv3-beta-1108-GTNH-dev'
 	compile name: 'MineFactoryReloaded-[1.7.10]2.8.1-174-dev'
 	compile name: 'buildcraft-7.2.2-dev'
