@@ -39,11 +39,16 @@ def commits_table(prev, repo, head):
     except (OSError, subprocess.CalledProcessError, json.JSONDecodeError) as e:
         raise RuntimeError("не удалось получить коммиты %s...%s: %s" % (prev, head, e))
 
+    # служебная синхронизация зависимостей в заметки не выводится
+    kept = [
+        c for c in commits
+        if not ((c.get("msg") or "").strip().startswith("ci: синхронизация"))
+    ]
+    if not kept:
+        return "| 1 | Изменений нет | — |"
     rows = []
-    for i, c in enumerate(commits[:MAX_ROWS], 1):
+    for i, c in enumerate(kept[:MAX_ROWS], 1):
         msg = (c.get("msg") or "").strip() or "(пустое сообщение)"
-        if msg.startswith("ci: синхронизация"):
-            msg = "Авто-обновление зависимостей (lib/, deps.json, build.gradle)"
         if len(msg) > 160:
             msg = msg[:157] + "…"
         # сообщение коммита не должно ронять проверку неподставленных {{...}}
@@ -53,10 +58,8 @@ def commits_table(prev, repo, head):
             "| %d | %s | [%s](https://github.com/%s/commit/%s) |"
             % (i, msg, c["sha"], repo, c["sha"])
         )
-    if not rows:
-        return "| 1 | Изменений нет | — |"
-    if len(commits) > MAX_ROWS:
-        rows.append("| — | … и ещё %d коммитов | — |" % (len(commits) - MAX_ROWS))
+    if len(kept) > MAX_ROWS:
+        rows.append("| — | … и ещё %d коммитов | — |" % (len(kept) - MAX_ROWS))
     return "\n".join(rows)
 
 
