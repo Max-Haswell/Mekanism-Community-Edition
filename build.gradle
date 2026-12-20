@@ -141,7 +141,7 @@ dependencies {
 	compile name: 'NotEnoughItems-2.9.35-GTNH-dev'
 	compile name: 'ForgeMultipart-2.0.1-dev'
 	// форк Max-Haswell/Thermal-Mods (авто-обновление через deps.json)
-	compile name: 'CoFHCore-v3.1.4-335-server'
+	compile name: 'CoFHCore-v3.1.4-338-server'
 	compile name: 'EJML-core-0.26'
 	compile name: 'Industrial.Craft.2-v2.2.945-dev'
 	compile name: 'appliedenergistics2-rv3-beta-1109-GTNH-dev'
