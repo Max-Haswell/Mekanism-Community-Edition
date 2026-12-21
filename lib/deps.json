@@ -34,7 +34,7 @@
   },
   "ForgeMultipart": {
     "repo": "gtnewhorizons/ForgeMultipart",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "prefix": "ForgeMultipart",
     "asset": "ForgeMultipart-{version}-dev.jar",
     "sources": "ForgeMultipart-{version}-sources.jar",
@@ -67,7 +67,7 @@
   },
   "CoFHCore": {
     "repo": "Max-Haswell/Thermal-Mods",
-    "version": "v10",
+    "version": "v16",
     "prefix": "CoFHCore",
     "asset_regex": "^CoFHCore-.*-server\\.jar$",
     "require": [
