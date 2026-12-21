@@ -13,17 +13,26 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
- * Отдаёт для всех классов mekanism.api.* байты из нашего релизного jar.
+ * Отдаёт для выбранных пакетов байты из нашего релизного jar.
  *
- * NuclearCraft (ветка 1.7.10) врезает в свой jar старую копию mekanism/api —
- * без полей, добавленных в новых версиях (нет METHANE_BURN_TIME и т.п.).
- * При порядке загрузки «чужой jar раньше нашего» CommonProxy падал с
- * NoSuchFieldError. Трансформер не зависит от порядка: источником истины
- * становится наш jar. Классы вне mekanism.api.* не затрагиваются.
+ * 1) mekanism.api.* — NuclearCraft (ветка 1.7.10) врезает в свой jar старую
+ *    копию API (нет METHANE_BURN_TIME и т.п.): при «неудачном» порядке
+ *    загрузки CommonProxy падал с NoSuchFieldError.
+ * 2) com.gamerforea.eventhelper.* — часть модов пака вкладывает классы
+ *    EventHelper; их FakePlayerContainerTileEntity без конструктора по
+ *    умолчанию перекрывал нашу заглушку (NoSuchMethodError &lt;init&gt;()V
+ *    в wrapFake). На сервере этих классов в нашем jar нет — отдача
+ *    не срабатывает, грузится настоящий EventHelper.
+ *
+ * Трансформер не зависит от порядка jar'ов: источником истины становится
+ * наш jar. Классы вне перечисленных пакетов не затрагиваются.
  */
 public class ApiForceTransformer implements IClassTransformer
 {
-    private static final String PACKAGE_PREFIX = "mekanism.api.";
+    private static final String[] PACKAGE_PREFIXES = {
+            "mekanism.api.",
+            "com.gamerforea.eventhelper."
+    };
 
     private final Map<String, byte[]> cache = new ConcurrentHashMap<String, byte[]>();
     private final URL ownJar;
@@ -66,7 +75,7 @@ public class ApiForceTransformer implements IClassTransformer
             return basicClass;
         }
         String cls = transformedName != null && !transformedName.isEmpty() ? transformedName : name;
-        if (cls == null || !cls.startsWith(PACKAGE_PREFIX))
+        if (cls == null || !matches(cls))
         {
             return basicClass;
         }
@@ -83,6 +92,18 @@ public class ApiForceTransformer implements IClassTransformer
             cache.put(path, ours);
         }
         return ours;
+    }
+
+    private static boolean matches(String cls)
+    {
+        for (String prefix : PACKAGE_PREFIXES)
+        {
+            if (cls.startsWith(prefix))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private byte[] readOwnJar(String path)

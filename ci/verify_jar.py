@@ -107,6 +107,19 @@ def main():
 
     if variant == "--client":
         need(stub_present, "нет заглушек EventHelper (src/stub) в клиентском джаре")
+        # каждая заглушка обязана быть в джаре: отсутствующую классу заменит
+        # чужая копия EventHelper без конструктора по умолчанию (NoSuchMethodError)
+        import pathlib
+        stub_src = pathlib.Path(__file__).resolve().parent.parent / "src" / "stub" / "java"
+        missing_stubs = [
+            str(java.relative_to(stub_src)).replace(".java", ".class")
+            for java in sorted(stub_src.rglob("*.java"))
+            if str(java.relative_to(stub_src)).replace(".java", ".class") not in names
+        ]
+        need(
+            not missing_stubs,
+            f"в клиентском джаре отсутствуют заглушки: {missing_stubs}",
+        )
         need(
             '"dependencies": []' in mcmod or '"dependencies":[]' in mcmod,
             "mcmod.info клиентского джара всё ещё содержит зависимость EventHelper",

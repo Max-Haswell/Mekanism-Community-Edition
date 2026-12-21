@@ -12,10 +12,11 @@ import java.util.Map;
  * Coremod-хук Mekanism Community Edition.
  *
  * Регистрирует {@link ApiForceTransformer}: часть модов (например NuclearCraft)
- * врезает в свой jar старую копию пакета mekanism/api. Если её jar в classpath
- * раньше нашего, классы API загружаются из старой копии и CE-код падает с
- * NoSuchFieldError (например METHANE_BURN_TIME в CommonProxy.loadConfiguration).
- * Трансформер всегда отдаёт классы mekanism.api.* из нашего релизного jar —
+ * врезает в свой jar старую копию пакета mekanism/api, а часть — классы
+ * EventHelper. Если чужой jar в classpath раньше нашего, грузятся чужие копии
+ * (NoSuchFieldError: METHANE_BURN_TIME, NoSuchMethodError: &lt;init&gt;()V у
+ * FakePlayerContainerTileEntity). Трансформер всегда отдаёт классы
+ * mekanism.api.* и com.gamerforea.eventhelper.* из нашего релизного jar —
  * независимо от порядка загрузки jar'ов.
  */
 // FMLCorePluginContainsFMLMod в 1.7.10 — атрибут манифеста (см. jar{} в build.gradle),
