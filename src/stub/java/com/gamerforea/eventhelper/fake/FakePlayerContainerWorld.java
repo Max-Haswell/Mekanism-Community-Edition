@@ -1,10 +1,45 @@
 package com.gamerforea.eventhelper.fake;
 
-/** Заглушка для клиентской сборки. */
-public class FakePlayerContainerWorld extends FakePlayerContainer
+import com.mojang.authlib.GameProfile;
+import net.minecraft.world.World;
+import net.minecraftforge.common.util.FakePlayer;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+
+/** Зеркало реального FakePlayerContainerWorld:3 конструктора как у настоящего (+ безаргументный для ядра CE). */
+public final class FakePlayerContainerWorld extends FakePlayerContainer
 {
+	@Nullable
+	private final World world;
+
 	public FakePlayerContainerWorld()
 	{
-		super();
+		super((GameProfile) null);
+		this.world = null;
+	}
+
+	public FakePlayerContainerWorld(@Nonnull FakePlayer modFake, @Nonnull World world)
+	{
+		super(modFake);
+		this.world = world;
+	}
+
+	public FakePlayerContainerWorld(@Nonnull FakePlayerContainer fake, @Nonnull World world)
+	{
+		super(fake);
+		this.world = world;
+	}
+
+	public FakePlayerContainerWorld(@Nonnull GameProfile modFakeProfile, @Nonnull World world)
+	{
+		super(modFakeProfile);
+		this.world = world;
+	}
+
+	@Override
+	public final World getWorld()
+	{
+		return this.world;
 	}
 }

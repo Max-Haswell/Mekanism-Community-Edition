@@ -7,40 +7,69 @@ import com.mojang.authlib.GameProfile;
 import net.minecraft.entity.Entity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 
-/** Заглушка для клиентской сборки: фейковые игроки не создаются (getFake возвращает null). */
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/**
+ * Зеркало реального nexus.ModNexusFactory: wrapFake зовёт настоящие конструкторы
+ * (GameProfile, X) — так же, как это делает настоящий EventHelper и Railcraft.
+ */
 public class ModNexusFactory
 {
-	private final GameProfile profile;
+	@Nullable
+	private final GameProfile modFakeProfile;
 
-	public ModNexusFactory(GameProfile profile)
+	public ModNexusFactory(@Nullable GameProfile modFakeProfile)
 	{
-		this.profile = profile;
+		this.modFakeProfile = modFakeProfile;
 	}
 
+	@Nullable
 	public GameProfile getProfile()
 	{
-		return profile;
+		return this.modFakeProfile;
 	}
 
-	public FakePlayer getFake(World world)
+	@Nullable
+	public FakePlayer getFake(@Nonnull World world)
 	{
+		// Настоящий FastUtils.getFake строит FakePlayer только для WorldServer
+		// (конструктор Forge требует WorldServer). На клиентском мире (WorldClient)
+		// фейк невозможен и у настоящего EventHelper — возвращаем null, вызывающий
+		// код CE обрабатывает null (player используется лишь в cantDamage/cantBreak).
+		if (world instanceof WorldServer)
+		{
+			GameProfile profile = this.modFakeProfile;
+			if (profile == null || !profile.isComplete())
+			{
+				byte[] bytes = "[EventHelper]".getBytes(StandardCharsets.UTF_8);
+				profile = new GameProfile(UUID.nameUUIDFromBytes(bytes), "[EventHelper]");
+			}
+			return new FakePlayer((WorldServer) world, profile);
+		}
 		return null;
 	}
 
-	public FakePlayerContainerEntity wrapFake(Entity entity)
+	@Nonnull
+	public FakePlayerContainerEntity wrapFake(@Nonnull Entity entity)
 	{
-		return new FakePlayerContainerEntity();
+		return new FakePlayerContainerEntity(this.modFakeProfile, entity);
 	}
 
-	public FakePlayerContainerTileEntity wrapFake(TileEntity tile)
+	@Nonnull
+	public FakePlayerContainerTileEntity wrapFake(@Nonnull TileEntity tile)
 	{
-		return new FakePlayerContainerTileEntity();
+		return new FakePlayerContainerTileEntity(this.modFakeProfile, tile);
 	}
 
-	public FakePlayerContainerWorld wrapFake(World world)
+	@Nonnull
+	public FakePlayerContainerWorld wrapFake(@Nonnull World world)
 	{
-		return new FakePlayerContainerWorld();
+		return new FakePlayerContainerWorld(this.modFakeProfile, world);
 	}
 }
