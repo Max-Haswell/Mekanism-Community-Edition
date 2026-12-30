@@ -61,8 +61,9 @@ public final class Smoke {
         final File missing = new File(args[5], "missing.jar").getAbsoluteFile();
         Files.write(notAJar.toPath(), "this is not a zip file".getBytes(StandardCharsets.UTF_8));
 
-        System.out.println("Mekanism jar under test: " + mekanism);
-        System.out.println("Launch class loader: " + LaunchClassLoader.class.getProtectionDomain().getCodeSource());
+        System.out.println("Mekanism jar under test: " + mekanism.getName());
+        System.out.println("Launch class loader from: "
+                + new File(LaunchClassLoader.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getName());
 
         scenario("Crash 1, reproduced: without the coremod the older API wins", () -> {
             LaunchClassLoader loader = loader(other, stubs, mekanism);
