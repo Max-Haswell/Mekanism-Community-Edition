@@ -12,6 +12,7 @@ import mekanism.api.MekanismConfig.general;
 import mekanism.api.MekanismConfig.mekce_client;
 import mekanism.api.Range4D;
 import mekanism.common.Mekanism;
+import mekanism.common.base.IActiveState;
 import mekanism.common.base.IChunkLoadHandler;
 import mekanism.common.base.ITileComponent;
 import mekanism.common.base.ITileNetwork;
@@ -54,6 +55,24 @@ public abstract class TileEntityBasicBlock extends TileEntity implements IWrench
 
 	public boolean doAutoSync = true;
 
+	/** Client only: ticks to wait before asking the server for this tile's data again, if the first answer never came. The wait doubles on every retry. */
+	private static final int DATA_REQUEST_DELAY = 40;
+
+	/** Client only: how many times the data is asked for again before giving up. */
+	private static final int DATA_REQUEST_RETRIES = 5;
+
+	/** Client only: how many retries (and recoveries) get written to the log per session, so a systemic problem can't flood it. */
+	private static final int DATA_REQUEST_LOG_LIMIT = 5;
+
+	private static int dataRequestsLogged = 0;
+
+	/** Client only: whether a data message from the server has been applied to this tile entity yet. */
+	private boolean hasServerData = false;
+
+	private int dataRequestTimer = DATA_REQUEST_DELAY;
+
+	private int dataRequestRetries = 0;
+
 	public List<ITileComponent> components = new ArrayList<ITileComponent>();
 
 	@Override
@@ -67,6 +86,11 @@ public abstract class TileEntityBasicBlock extends TileEntity implements IWrench
 	@Override
 	public void updateEntity()
 	{
+		if(worldObj.isRemote)
+		{
+			retryDataRequest();
+		}
+
 		if(!worldObj.isRemote && general.destroyDisabledBlocks)
 		{
 			MachineType type = MachineType.get(getBlockType(), getBlockMetadata());
@@ -136,6 +160,8 @@ public abstract class TileEntityBasicBlock extends TileEntity implements IWrench
 			{
 				component.read(dataStream);
 			}
+
+			markServerDataReceived();
 		}
 	}
 
@@ -171,8 +197,77 @@ public abstract class TileEntityBasicBlock extends TileEntity implements IWrench
 
 		if(worldObj.isRemote)
 		{
+			resetDataRequest();
 			Mekanism.packetHandler.sendToServer(new DataRequestMessage(Coord4D.get(this)));
 		}
+	}
+
+	/**
+	 * Client only: called once the full data of this tile entity has been received from the server. Subclasses that don't
+	 * call {@link #handlePacketData(ByteBuf)} of this class for it have to call this themselves.
+	 */
+	public void markServerDataReceived()
+	{
+		if(worldObj != null && worldObj.isRemote)
+		{
+			if(!hasServerData)
+			{
+				if(dataRequestRetries > 0 && dataRequestsLogged < DATA_REQUEST_LOG_LIMIT)
+				{
+					dataRequestsLogged++;
+					Mekanism.logger.info("[Mekanism] " + getClass().getSimpleName() + " at " + Coord4D.get(this) + " got its data from the server after asking " + (dataRequestRetries + 1) + " times.");
+				}
+
+				if(this instanceof IActiveState && !((IActiveState)this).renderUpdate())
+				{
+					// Blocks like the wind generator never ask for a re-render when their state changes, so one that was
+					// compiled before this tile entity had its data would keep showing the default state. Ask once.
+					worldObj.func_147479_m(xCoord, yCoord, zCoord);
+				}
+			}
+
+			hasServerData = true;
+		}
+	}
+
+	/**
+	 * Client only: forgets what was received so far, because validating the tile entity asks the server for its data again.
+	 */
+	private void resetDataRequest()
+	{
+		hasServerData = false;
+		dataRequestRetries = 0;
+
+		// Spread the first retries of a freshly loaded chunk over a second or two instead of sending them all in one tick.
+		dataRequestTimer = DATA_REQUEST_DELAY + (((xCoord * 31) ^ (yCoord * 17) ^ (zCoord * 13)) & 31);
+	}
+
+	/**
+	 * Client only: the data of a tile entity is only requested once, when it is created. If that answer is lost or can't be applied
+	 * the tile keeps its defaults (facing north, inactive, no energy) until something else happens to sync it, so ask again for a while.
+	 */
+	private void retryDataRequest()
+	{
+		if(hasServerData || dataRequestRetries >= DATA_REQUEST_RETRIES)
+		{
+			return;
+		}
+
+		if(--dataRequestTimer > 0)
+		{
+			return;
+		}
+
+		dataRequestRetries++;
+		dataRequestTimer = DATA_REQUEST_DELAY << dataRequestRetries;
+
+		if(dataRequestsLogged < DATA_REQUEST_LOG_LIMIT)
+		{
+			dataRequestsLogged++;
+			Mekanism.logger.info("[Mekanism] " + getClass().getSimpleName() + " at " + Coord4D.get(this) + " has not received its data from the server yet, asking again (retry " + dataRequestRetries + " of " + DATA_REQUEST_RETRIES + ").");
+		}
+
+		Mekanism.packetHandler.sendToServer(new DataRequestMessage(Coord4D.get(this)));
 	}
 
 	/**

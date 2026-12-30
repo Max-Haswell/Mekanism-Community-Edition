@@ -133,6 +133,8 @@ public class TileEntityAmbientAccumulator extends TileEntityContainerBlock imple
 			else {
 				collectedGas.setGas(new GasStack(gasID, data.readInt()));
 			}
+
+			markServerDataReceived();
 		}
 	}
 }
