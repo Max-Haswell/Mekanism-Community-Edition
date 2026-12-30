@@ -1,0 +1,243 @@
+name: Fork release
+
+# Builds every distribution artifact and validates it with the same script the
+# upstream release workflow uses. Pull requests only build and validate.
+# A run started by hand (workflow_dispatch) or by pushing a v* tag also creates
+# a GitHub release and attaches all artifacts to it.
+#
+# No repository secrets are needed: the release is created with the built-in
+# GITHUB_TOKEN. The upstream "Publish release" workflow (maven.yml) also pushes
+# to Maven, Modrinth and CurseForge; those targets belong to the upstream
+# maintainers and need secrets that a fork does not have. Releases created with
+# GITHUB_TOKEN do not start other workflows, so maven.yml does not run for them.
+#
+# Manual run: Actions -> Fork release -> Run workflow on the default branch,
+# or: gh workflow run fork-release.yml --ref 1.7.10 -f tag=v1
+
+on:
+  pull_request:
+    branches: ['1.7.10']
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to create for the release, for example v1
+        required: true
+        type: string
+      title:
+        description: Release title (defaults to the tag)
+        required: false
+        type: string
+      notes:
+        description: Extra text for the top of the release notes
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      prefix: ${{ steps.artifacts.outputs.prefix }}
+      minecraft_version: ${{ steps.artifacts.outputs.minecraft_version }}
+      forge_version: ${{ steps.artifacts.outputs.forge_version }}
+      mod_version: ${{ steps.artifacts.outputs.mod_version }}
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=''
+          if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
+            tag="$INPUT_TAG"
+          elif [[ "$EVENT_NAME" == 'push' ]]; then
+            tag="$REF_NAME"
+          fi
+          if [[ -n "$tag" ]]; then
+            if [[ ! "$tag" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+              echo "Invalid release tag '$tag'." >&2
+              exit 1
+            fi
+            if [[ "$EVENT_NAME" == 'workflow_dispatch' ]] \
+              && gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" > /dev/null 2>&1; then
+              echo "Tag '$tag' already exists. Choose another tag." >&2
+              exit 1
+            fi
+            echo "Release tag: $tag"
+          else
+            echo 'Build only: this event does not publish a release.'
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          clean: true
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: true
+
+      - name: Grant execute permission for Gradle
+        run: chmod +x gradlew
+
+      - name: Determine artifact names
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          read_property() {
+            sed -n "s/^$1=//p" gradle.properties | tr -d '\r' | tail -n 1
+          }
+          minecraft_version="$(read_property minecraft_version)"
+          forge_version="$(read_property forge_version)"
+          mod_version="$(read_property mod_version)"
+          if [[ -z "$minecraft_version" || -z "$mod_version" ]]; then
+            echo 'Could not read minecraft_version and mod_version from gradle.properties.' >&2
+            exit 1
+          fi
+          {
+            echo "prefix=Mekanism-Community-Edition-${minecraft_version}-${mod_version}"
+            echo "minecraft_version=${minecraft_version}"
+            echo "forge_version=${forge_version}"
+            echo "mod_version=${mod_version}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Empty output directory
+        shell: bash
+        run: |
+          mkdir -p output
+          find output -mindepth 1 -delete
+
+      - name: Build distribution artifacts
+        run: ./gradlew --no-daemon --stacktrace clean fullBuild
+
+      - name: Validate packaged artifacts
+        shell: bash
+        env:
+          PREFIX: ${{ steps.artifacts.outputs.prefix }}
+        run: bash .github/scripts/validate-release-artifacts.sh output "$PREFIX"
+
+      # The validation script does not look at versions, so check that the
+      # version from gradle.properties really ended up inside the jars.
+      - name: Check the embedded mod version
+        shell: bash
+        env:
+          PREFIX: ${{ steps.artifacts.outputs.prefix }}
+          MOD_VERSION: ${{ steps.artifacts.outputs.mod_version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          import zipfile
+
+          prefix = os.environ['PREFIX']
+          version = os.environ['MOD_VERSION']
+          checks = [
+              ('Tools', 'mcmod.info', '"version": "%s"' % version),
+              ('Nuclear', 'mekanism/nuclear/common/MekanismNuclear.class', 'required-after:Mekanism@[%s]' % version),
+              ('MekaSuit', 'mekanism/mekasuit/common/MekanismMekaSuit.class', 'required-after:Mekanism@[%s]' % version),
+          ]
+          failed = False
+          for classifier, entry, needle in checks:
+              jar = 'output/%s-%s.jar' % (prefix, classifier)
+              with zipfile.ZipFile(jar) as archive:
+                  data = archive.read(entry)
+              if needle.encode('utf-8') in data:
+                  print('OK    %s: %s contains %s' % (jar, entry, needle))
+              else:
+                  print('FAIL  %s: %s does not contain %s' % (jar, entry, needle))
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PY
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: distribution-artifacts
+          path: output/${{ steps.artifacts.outputs.prefix }}-*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    if: ${{ needs.build.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: distribution-artifacts
+          path: output
+
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          TITLE: ${{ github.event.inputs.title }}
+          EXTRA_NOTES: ${{ github.event.inputs.notes }}
+          MC_VERSION: ${{ needs.build.outputs.minecraft_version }}
+          FORGE_VERSION: ${{ needs.build.outputs.forge_version }}
+          MOD_VERSION: ${{ needs.build.outputs.mod_version }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Fork build of **Mekanism Community Edition** for Minecraft ${MC_VERSION} (Forge ${FORGE_VERSION})."
+            echo
+            echo "- Release: \`${TAG}\`"
+            echo "- Internal mod version: \`${MOD_VERSION}\`"
+            echo "- Built from commit: [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
+            if [[ -n "${EXTRA_NOTES:-}" ]]; then
+              echo
+              printf '%s\n' "$EXTRA_NOTES"
+            fi
+            echo
+            echo '### Which file do I need?'
+            echo
+            echo '- `*-ALL.jar`: every module in one jar, the easiest choice.'
+            echo '- Or pick modules: `*-Core.jar` is required, plus any of `Generators`, `Tools`, `Ultimate`, `Nuclear` (needs Ultimate and Generators), `MekaSuit` (needs Ultimate) and `DefenseTech`. All modules must come from the same release.'
+            echo '- `*-API.jar`, `*-MDK.zip` and `*-DEV.jar` are for mod developers (API classes and sources, API sources, all modules with sources).'
+            echo
+            echo 'See `LICENSE.md` in the repository for the license terms of each module.'
+          } > "$notes"
+
+          url="$(gh release create "$TAG" output/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "${TITLE:-$TAG}" \
+            --notes-file "$notes")"
+          echo "Published: $url"
+          echo "Published release: $url" >> "$GITHUB_STEP_SUMMARY"
