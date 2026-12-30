@@ -186,11 +186,30 @@ jobs:
           bash .github/scripts/validate-release-artifacts.sh
           output '${{ steps.artifacts.outputs.prefix }}'
 
+      # The publication below goes to the Reposilite server of the upstream
+      # project and needs its secrets. A fork does not have them, and the build
+      # then failed on every push with "MAVEN_URL is required when
+      # MAVEN_PUBLISH=true". Without the secret MAVEN_URL the step is skipped.
+      # The secret is read in this one step only.
+      - name: Check whether publishing to Reposilite is set up
+        id: maven
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          MAVEN_URL: ${{ secrets.MAVEN_URL }}
+        run: |
+          if [[ -n "$MAVEN_URL" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo '::notice title=Publishing to Reposilite skipped::The secret MAVEN_URL is not set in this repository, so the development version is not published. The build and the check of the jars above did run.'
+          fi
+
       # Preserve the development Maven publication used by the external test
       # servers. Trusted team PRs publish a unique pr-N-RUN version. Unknown PRs
       # use pull_request on GitHub-hosted runners and never receive credentials.
       - name: Publish development version to Reposilite
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.maven.outputs.configured == 'true'
         run: ./gradlew --no-daemon --no-configuration-cache --stacktrace publish
         env:
           BUILD_VER: >-
