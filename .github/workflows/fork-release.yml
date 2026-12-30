@@ -7,7 +7,7 @@ name: Fork release
 # all artifacts attached.
 #
 # The release is titled "Mekanism Community Edition - <tag>". The tag is part of
-# every file name (Mekanism-Community-Edition-1.7.10-v1-ALL.jar) while the
+# every file name (Mekanism.Community.Edition-v1-ALL.jar) while the
 # version inside the jars stays the mod_version from gradle.properties. The
 # notes are in Russian: a table of changes (from the "changes" input) followed
 # by installation steps. See .github/scripts/prepare-release.py.

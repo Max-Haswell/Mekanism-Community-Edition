@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Prepare the GitHub release files and notes for fork-release.yml.
 
-1. Renames the built artifacts so that the release tag is part of the file name:
+1. Renames the built artifacts to the scheme Mekanism.Community.Edition-<tag>-<X>,
+   so the release tag is part of the file name and the Minecraft version is not:
    Mekanism-Community-Edition-1.7.10-1.0.0-ALL.jar
-   -> Mekanism-Community-Edition-1.7.10-v1-ALL.jar
+   -> Mekanism.Community.Edition-v1-ALL.jar
    The version inside the jars is not touched.
 2. Writes the release notes in Russian, in the layout used for this account's
    releases: a table of changes followed by installation steps.
@@ -29,6 +30,8 @@ import shutil
 import sys
 from pathlib import Path
 
+# Start of every release file name: <this>-<tag>-<X>, for example Mekanism.Community.Edition-v1-ALL.jar.
+RELEASE_FILE_PREFIX = 'Mekanism.Community.Edition'
 OPTIONAL_MODS = [
     'BuildCraft', 'IC2', 'CoFHCore', 'ComputerCraft', 'Galacticraft', 'MineTweaker3', 'Et Futurum Requiem',
 ]
@@ -135,7 +138,7 @@ def main():
 
     if not prefix.endswith('-' + mod_version):
         fail('Artifact prefix %r does not end with the mod version %r.' % (prefix, mod_version))
-    new_prefix = prefix[:-len(mod_version)] + tag
+    new_prefix = '%s-%s' % (RELEASE_FILE_PREFIX, tag)
 
     names = rename_files(src, dst, prefix, new_prefix)
     all_name = next((name for name in names if name.endswith('-ALL.jar')), new_prefix + '-ALL.jar')
