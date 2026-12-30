@@ -5,6 +5,7 @@ import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 
 import mekanism.api.Coord4D;
+import mekanism.common.Mekanism;
 import mekanism.common.PacketHandler;
 import mekanism.common.base.ITileNetwork;
 import mekanism.common.network.PacketTileEntity.TileEntityMessage;
@@ -15,9 +16,15 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
+import cpw.mods.fml.relauncher.Side;
 
 public class PacketTileEntity implements IMessageHandler<TileEntityMessage, IMessage>
 {
+	/** How many data packets that found no tile entity on the client get written to the log per session. */
+	private static final int MISSED_LOG_LIMIT = 5;
+
+	private static int missedLogged = 0;
+
 	@Override
 	public IMessage onMessage(TileEntityMessage message, MessageContext context) 
 	{
@@ -32,6 +39,18 @@ public class PacketTileEntity implements IMessageHandler<TileEntityMessage, IMes
 			}
 			
 			message.storedBuffer.release();
+		}
+		else {
+			if(context.side == Side.CLIENT && missedLogged < MISSED_LOG_LIMIT)
+			{
+				missedLogged++;
+				Mekanism.logger.info("[Mekanism] A tile entity data packet for " + message.coord4D + " found nothing to apply it to on the client (found: " + tileEntity + "). This is normal for a chunk that is still being sent, but not for one that has been loaded for a while.");
+			}
+
+			if(message.storedBuffer != null)
+			{
+				message.storedBuffer.release();
+			}
 		}
 		
 		return null;
