@@ -82,6 +82,47 @@ reject_matching_entry() {
     fi
 }
 
+# Prints META-INF/MANIFEST.MF of a jar.
+read_manifest() {
+    local artifact="$1"
+    if command -v unzip > /dev/null 2>&1; then
+        unzip -p "$artifact" META-INF/MANIFEST.MF | tr -d '\r'
+        return
+    fi
+    local scratch absolute
+    scratch="$(mktemp -d)"
+    absolute="$(cd "$(dirname "$artifact")" && pwd)/$(basename "$artifact")"
+    (cd "$scratch" && jar xf "$absolute" META-INF/MANIFEST.MF)
+    tr -d '\r' < "$scratch/META-INF/MANIFEST.MF"
+    rm -rf -- "$scratch"
+}
+
+require_manifest_attribute() {
+    local name="$1"
+    local value="$2"
+    local artifact="$3"
+    local manifest
+    manifest="$(read_manifest "$artifact")" || {
+        echo "Could not read META-INF/MANIFEST.MF from $artifact" >&2
+        exit 1
+    }
+    if ! grep -Fqx "$name: $value" <<< "$manifest"; then
+        echo "Manifest entry '$name: $value' is missing from $artifact" >&2
+        exit 1
+    fi
+}
+
+# The jars that contain mekanism/api must load the Mekanism coremod, which
+# keeps an older copy of that API inside another mod (NuclearCraft) from
+# winning on the launch class loader. See mekanism.coremod.MekanismCorePlugin.
+require_coremod() {
+    local artifact="$1"
+    require_exact_entry 'mekanism/coremod/MekanismCorePlugin.class' "$artifact"
+    require_exact_entry 'mekanism/coremod/MekanismApiTransformer.class' "$artifact"
+    require_manifest_attribute 'FMLCorePlugin' 'mekanism.coremod.MekanismCorePlugin' "$artifact"
+    require_manifest_attribute 'FMLCorePluginContainsFMLMod' 'true' "$artifact"
+}
+
 for spec in "${expected[@]}"; do
     classifier="${spec%%:*}"
     extension="${spec##*:}"
@@ -111,6 +152,9 @@ for spec in "${expected[@]}"; do
             if [[ "$minecraft_version" == '1.12.2' ]]; then
                 reject_matching_entry '^assets/mekanism(generators|tools|ultimate|nuclear|mekasuit)/' 'module asset' "$artifact"
             fi
+            if [[ "$minecraft_version" == '1.7.10' ]]; then
+                require_coremod "$artifact"
+            fi
             ;;
         ALL)
             require_exact_entry 'mekanism/common/Mekanism.class' "$artifact"
@@ -126,6 +170,7 @@ for spec in "${expected[@]}"; do
 
             if [[ "$minecraft_version" == '1.7.10' ]]; then
                 require_exact_entry 'defense/common/DefenseTech.class' "$artifact"
+                require_coremod "$artifact"
             fi
             ;;
         API)

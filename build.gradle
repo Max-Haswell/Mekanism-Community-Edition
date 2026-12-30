@@ -160,10 +160,22 @@ def reobfuscatedContents = {
     zipTree(reobfuscatedJar.get().archiveFile.get().asFile)
 }
 
+// Core.jar and ALL.jar contain mekanism/api. Some mods (NuclearCraft) carry an older private copy of that API in
+// their own jar, and the launch class loader takes the first copy it finds. FML reads these manifest entries and
+// loads mekanism.coremod.MekanismCorePlugin early, which makes sure the classes of mekanism.api come from our
+// jar (see MekanismApiTransformer). FMLCorePluginContainsFMLMod keeps the jar scanned for the usual @Mod classes.
+def coremodManifest = [
+        'FMLCorePlugin'              : 'mekanism.coremod.MekanismCorePlugin',
+        'FMLCorePluginContainsFMLMod': 'true'
+]
+
 tasks.register('coreJar', Jar) {
     dependsOn reobfuscatedJar
     archiveClassifier.set('Core')
     destinationDirectory.set(artifactOutputDir)
+    manifest {
+        attributes(coremodManifest)
+    }
     from('etc/core') {
         include '*.info'
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
@@ -174,7 +186,8 @@ tasks.register('coreJar', Jar) {
                 'assets/mekanismultimate/**',
                 'mekanism/nuclear/**', 'assets/mekanismnuclear/**',
                 'mekanism/mekasuit/**', 'assets/mekanismmekasuit/**',
-                'assets/mekanismgenerators/**'
+                'assets/mekanismgenerators/**',
+                'META-INF/MANIFEST.MF'
     }
 }
 
@@ -182,12 +195,15 @@ tasks.register('alltJar', Jar) {
     dependsOn reobfuscatedJar
     archiveClassifier.set('ALL')
     destinationDirectory.set(artifactOutputDir)
+    manifest {
+        attributes(coremodManifest)
+    }
     from('etc/all') {
         include '*.info'
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        exclude 'mcmod.info'
+        exclude 'mcmod.info', 'META-INF/MANIFEST.MF'
     }
 }
 
