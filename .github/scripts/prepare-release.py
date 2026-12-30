@@ -94,8 +94,9 @@ def install_section(all_name, mc_version, forge_version, mod_version, tag):
         '1. Скачайте `%s` (раздел Assets ниже): все модули в одном файле. Файлы `API`, `MDK` и `DEV` нужны '
         'только разработчикам модов.' % all_name,
         '2. Поместите jar-файл в папку `mods` вашего Minecraft %s.' % mc_version,
-        '3. Нужны **Minecraft Forge %s**, **ForgeMultipart** и подходящие библиотеки **CodeChicken**. Моды %s не '
-        'обязательны: при их наличии подключаются интеграции.%s' % (forge, optional, warning),
+        '3. Нужен **Minecraft Forge %s**. По README мода сборка для %s должна включать **ForgeMultipart** и '
+        'подходящие библиотеки **CodeChicken**. Моды %s не обязательны: при их наличии подключаются '
+        'интеграции.%s' % (forge, mc_version, optional, warning),
         '4. Вместо ALL можно взять **Core** и нужные дополнения. Все модули должны быть одной версии (%s). '
         '**Nuclear** требует Core, Generators и Ultimate; **MekaSuit** — Core и Ultimate; **DefenseTech** — Core.' % tag,
         '5. Запустите игру — мод активируется автоматически.',
