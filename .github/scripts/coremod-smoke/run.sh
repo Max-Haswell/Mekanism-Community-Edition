@@ -65,5 +65,23 @@ jar cf "$work/own.jar" -C "$work/own" .
 mkdir -p "$work/harness"
 javac -nowarn -cp "$launchwrapper" -d "$work/harness" "$here/Smoke.java"
 
+transcript="$work/transcript.txt"
+status=0
 java -cp "$work/harness:$launchwrapper" Smoke \
-    "$mekanism_jar" "$work/shadow.jar" "$work/stubs" "$work/own.jar" "$work"
+    "$mekanism_jar" "$work/shadow.jar" "$work/stubs" "$work/own.jar" "$work" 2>&1 \
+    | tee "$transcript" || status="${PIPESTATUS[0]}"
+
+# The job log of a run cannot be read through the GitHub API, an annotation can:
+# repeat the transcript as one.
+if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+    text="Jar: $(basename "$mekanism_jar")"$'\n'"$(cat "$transcript")"
+    text="${text//\%/%25}"
+    text="${text//$'\r'/%0D}"
+    text="${text//$'\n'/%0A}"
+    if [[ "$status" -eq 0 ]]; then
+        echo "::notice title=Coremod smoke test::$text"
+    else
+        echo "::error title=Coremod smoke test failed::$text"
+    fi
+fi
+exit "$status"
