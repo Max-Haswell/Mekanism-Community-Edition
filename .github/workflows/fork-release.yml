@@ -153,13 +153,16 @@ jobs:
           PREFIX: ${{ steps.artifacts.outputs.prefix }}
         run: bash .github/scripts/validate-release-artifacts.sh output "$PREFIX"
 
-      # The game cannot be started here, so reproduce its crash instead. A mod
+      # The game cannot be started here, so reproduce its crashes instead. A mod
       # (NuclearCraft) carries an older copy of mekanism.api in its own jar,
       # that jar is a coremod and so reaches the launch class loader first, and
       # Mekanism stops with NoSuchFieldError: METHANE_BURN_TIME. The script
       # loads the jars that were just built next to such a jar with the real
       # launchwrapper class loader, once without and once with the Mekanism
-      # coremod (src/main/java/mekanism/coremod).
+      # coremod (src/main/java/mekanism/coremod). It also checks that the
+      # coremod leaves alone what the transformers of Forge have done to a
+      # class: when it did not, every event class of the API lost its listener
+      # list and the game stopped with a ClassCastException.
       - name: Coremod smoke test (older mekanism.api in another jar)
         shell: bash
         env:
