@@ -8,11 +8,11 @@ The owner's words (2026-12-30): «делать релиз новой верси�
 
 After any change that lands in this repository (code, workflows, docs), do all of this without being asked:
 
-1. Commit and push to the session branch and open a pull request into the default branch.
+1. Commit and push to the session branch and open a pull request from it into the base branch named in the session's branch note (`gh pr create --base <that branch>`).
 2. Wait for the `Fork release` check on the pull request (job `Build and validate`: it compiles everything and validates the jars). It is the only release gate. `gradle.yml` ("Build and publish development artifacts") fails at its publish step because the fork has no Reposilite credentials; that is not caused by a change.
 3. Merge the pull request: `gh pr merge <n> --merge --repo Max-Haswell/Mekanism-Community-Edition`.
-4. Start the release build on the default branch (no `--ref`): `gh workflow run fork-release.yml --repo Max-Haswell/Mekanism-Community-Edition --json` with `{"tag": "vN", "changes": "...", "notes": "..."}` on stdin.
-5. Wait for the run and check the release: title, notes, all 11 files named `Mekanism.Community.Edition-vN-<X>` (for example `Mekanism.Community.Edition-v2-ALL.jar`), and the tag on the merge commit.
+4. Start the release build on the branch the pull request was merged into, always with an explicit `--ref`: `gh workflow run fork-release.yml --repo Max-Haswell/Mekanism-Community-Edition --ref <that branch> --json` with `{"tag": "vN", "changes": "...", "notes": "..."}` on stdin. Do not rely on the default branch: the platform moves it to the current session branch (it did on 2026-12-30), and a run without `--ref` then builds the session branch instead of the merged state. Check `head_branch` and `head_sha` of the new run (`gh api repos/<repo>/actions/runs/<id>`) before waiting for it.
+5. Wait for the run and check the release: title, notes, all 11 files named `Mekanism.Community.Edition-vN-<X>` (for example `Mekanism.Community.Edition-v2-ALL.jar`), and the tag on the merge commit of that branch.
 
 Details:
 
