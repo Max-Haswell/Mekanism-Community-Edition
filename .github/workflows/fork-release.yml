@@ -153,6 +153,24 @@ jobs:
           PREFIX: ${{ steps.artifacts.outputs.prefix }}
         run: bash .github/scripts/validate-release-artifacts.sh output "$PREFIX"
 
+      # The game cannot be started here, so reproduce its crash instead. A mod
+      # (NuclearCraft) carries an older copy of mekanism.api in its own jar,
+      # that jar is a coremod and so reaches the launch class loader first, and
+      # Mekanism stops with NoSuchFieldError: METHANE_BURN_TIME. The script
+      # loads the jars that were just built next to such a jar with the real
+      # launchwrapper class loader, once without and once with the Mekanism
+      # coremod (src/main/java/mekanism/coremod).
+      - name: Coremod smoke test (older mekanism.api in another jar)
+        shell: bash
+        env:
+          PREFIX: ${{ steps.artifacts.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          for classifier in Core ALL; do
+            echo "##### ${classifier}.jar"
+            bash .github/scripts/coremod-smoke/run.sh "output/${PREFIX}-${classifier}.jar"
+          done
+
       # The validation script does not look at versions, so check that the
       # version from gradle.properties really ended up inside the jars.
       - name: Check the embedded mod version

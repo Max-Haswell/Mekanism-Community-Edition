@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#
+# Smoke test for the Mekanism coremod (mekanism.coremod). CI runs it against the
+# jars it has just built, because the game itself cannot be started there.
+#
+# It reproduces the crash seen with NuclearCraft 1.9.269 (an older copy of
+# mekanism.api inside another coremod jar wins on the launch class loader and
+# Mekanism dies with NoSuchFieldError: METHANE_BURN_TIME) with the real
+# launchwrapper class loader and checks that the coremod fixes it. See Smoke.java.
+#
+# Usage: run.sh <jar that contains the coremod (Core or ALL)> [launchwrapper jar]
+#
+# Needs a JDK (javac, jar, java). The launchwrapper jar is taken from the Gradle
+# cache, where the Minecraft build has put it; failing that it is downloaded from
+# Mojang's library server.
+
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+    echo "usage: $0 <Mekanism jar> [launchwrapper jar]" >&2
+    exit 2
+fi
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mekanism_jar="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+launchwrapper="${2:-}"
+
+if [[ ! -f "$mekanism_jar" ]]; then
+    echo "Jar not found: $mekanism_jar" >&2
+    exit 1
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+
+if [[ -z "$launchwrapper" ]]; then
+    gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+    if [[ -d "$gradle_home" ]]; then
+        launchwrapper="$(find "$gradle_home" -type f -name 'launchwrapper-*.jar' ! -name '*-sources.jar' 2> /dev/null | sort | tail -n 1 || true)"
+    fi
+fi
+if [[ -z "$launchwrapper" ]]; then
+    launchwrapper="$work/launchwrapper-1.12.jar"
+    echo "launchwrapper is not in the Gradle cache; downloading it from libraries.minecraft.net"
+    curl -fsSL --retry 3 -o "$launchwrapper" \
+        'https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar'
+fi
+echo "launchwrapper: $launchwrapper"
+
+# compile <output dir> <source dir> [extra javac arguments]
+compile() {
+    local out="$1" src="$2"
+    shift 2
+    local sources
+    mkdir -p "$out"
+    mapfile -t sources < <(find "$src" -name '*.java' | sort)
+    javac -nowarn -d "$out" "$@" "${sources[@]}"
+}
+
+compile "$work/stubs" "$here/stubs"
+compile "$work/shadow" "$here/shadow"
+compile "$work/own" "$here/own"
+jar cf "$work/shadow.jar" -C "$work/shadow" .
+jar cf "$work/own.jar" -C "$work/own" .
+mkdir -p "$work/harness"
+javac -nowarn -cp "$launchwrapper" -d "$work/harness" "$here/Smoke.java"
+
+java -cp "$work/harness:$launchwrapper" Smoke \
+    "$mekanism_jar" "$work/shadow.jar" "$work/stubs" "$work/own.jar" "$work"
