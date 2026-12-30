@@ -1,9 +1,16 @@
 name: Fork release
 
 # Builds every distribution artifact and validates it with the same script the
-# upstream release workflow uses. Pull requests only build and validate.
-# A run started by hand (workflow_dispatch) or by pushing a v* tag also creates
-# a GitHub release and attaches all artifacts to it.
+# upstream release workflow uses. Pull requests only build, validate and show a
+# preview of the release files and notes. A run started by hand
+# (workflow_dispatch) or by pushing a v* tag also creates a GitHub release with
+# all artifacts attached.
+#
+# The release is titled "Mekanism Community Edition - <tag>". The tag is part of
+# every file name (Mekanism-Community-Edition-1.7.10-v1-ALL.jar) while the
+# version inside the jars stays the mod_version from gradle.properties. The
+# notes are in Russian: a table of changes (from the "changes" input) followed
+# by installation steps. See .github/scripts/prepare-release.py.
 #
 # No repository secrets are needed: the release is created with the built-in
 # GITHUB_TOKEN. The upstream "Publish release" workflow (maven.yml) also pushes
@@ -11,26 +18,33 @@ name: Fork release
 # maintainers and need secrets that a fork does not have. Releases created with
 # GITHUB_TOKEN do not start other workflows, so maven.yml does not run for them.
 #
-# Manual run: Actions -> Fork release -> Run workflow on the default branch,
-# or: gh workflow run fork-release.yml --ref 1.7.10 -f tag=v1
+# Manual run (workflow_dispatch needs the workflow on the default branch):
+#   gh workflow run fork-release.yml -f tag=v2 \
+#     -f changes='**Fix**: what changed | commit hashes' -f notes='Extra paragraph'
+# "changes" takes one change per line: "description | commit hashes" (hashes are
+# optional). Pass several lines with `gh workflow run --json` or, in the web
+# form, separate them with " ;; ".
 
 on:
   pull_request:
-    branches: ['1.7.10']
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to create for the release, for example v1
+        description: Tag to create for the release, for example v2
         required: true
         type: string
       title:
-        description: Release title (defaults to the tag)
+        description: Release title (default is "Mekanism Community Edition - <tag>")
+        required: false
+        type: string
+      changes:
+        description: 'Changes table, one change per line as "description | commit hashes" (in the web form separate lines with " ;; ")'
         required: false
         type: string
       notes:
-        description: Extra text for the top of the release notes
+        description: Extra paragraph under the changes table
         required: false
         type: string
 
@@ -48,10 +62,6 @@ jobs:
     timeout-minutes: 90
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
-      prefix: ${{ steps.artifacts.outputs.prefix }}
-      minecraft_version: ${{ steps.artifacts.outputs.minecraft_version }}
-      forge_version: ${{ steps.artifacts.outputs.forge_version }}
-      mod_version: ${{ steps.artifacts.outputs.mod_version }}
 
     steps:
       - name: Resolve release tag
@@ -176,11 +186,28 @@ jobs:
           sys.exit(1 if failed else 0)
           PY
 
-      - name: Upload artifacts
+      # Puts the tag into the file names and writes release-notes.md. Runs for
+      # pull requests too (with the tag "preview") so the result can be checked
+      # before a real release; the preview appears in the run annotations.
+      - name: Prepare release files and notes
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          PREFIX: ${{ steps.artifacts.outputs.prefix }}
+          MC_VERSION: ${{ steps.artifacts.outputs.minecraft_version }}
+          FORGE_VERSION: ${{ steps.artifacts.outputs.forge_version }}
+          MOD_VERSION: ${{ steps.artifacts.outputs.mod_version }}
+          CHANGES: ${{ github.event.inputs.changes }}
+          EXTRA_NOTES: ${{ github.event.inputs.notes }}
+        run: python3 .github/scripts/prepare-release.py
+
+      - name: Upload release files
         uses: actions/upload-artifact@v7
         with:
-          name: distribution-artifacts
-          path: output/${{ steps.artifacts.outputs.prefix }}-*
+          name: release-bundle
+          path: |
+            release/*
+            release-notes.md
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -195,11 +222,11 @@ jobs:
       contents: write
 
     steps:
-      - name: Download artifacts
+      - name: Download release files
         uses: actions/download-artifact@v8
         with:
-          name: distribution-artifacts
-          path: output
+          name: release-bundle
+          path: bundle
 
       - name: Create the release
         shell: bash
@@ -207,37 +234,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           TITLE: ${{ github.event.inputs.title }}
-          EXTRA_NOTES: ${{ github.event.inputs.notes }}
-          MC_VERSION: ${{ needs.build.outputs.minecraft_version }}
-          FORGE_VERSION: ${{ needs.build.outputs.forge_version }}
-          MOD_VERSION: ${{ needs.build.outputs.mod_version }}
         run: |
           set -euo pipefail
-          notes="$RUNNER_TEMP/release-notes.md"
-          {
-            echo "Fork build of **Mekanism Community Edition** for Minecraft ${MC_VERSION} (Forge ${FORGE_VERSION})."
-            echo
-            echo "- Release: \`${TAG}\`"
-            echo "- Internal mod version: \`${MOD_VERSION}\`"
-            echo "- Built from commit: [\`${GITHUB_SHA:0:7}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})"
-            if [[ -n "${EXTRA_NOTES:-}" ]]; then
-              echo
-              printf '%s\n' "$EXTRA_NOTES"
-            fi
-            echo
-            echo '### Which file do I need?'
-            echo
-            echo '- `*-ALL.jar`: every module in one jar, the easiest choice.'
-            echo '- Or pick modules: `*-Core.jar` is required, plus any of `Generators`, `Tools`, `Ultimate`, `Nuclear` (needs Ultimate and Generators), `MekaSuit` (needs Ultimate) and `DefenseTech`. All modules must come from the same release.'
-            echo '- `*-API.jar`, `*-MDK.zip` and `*-DEV.jar` are for mod developers (API classes and sources, API sources, all modules with sources).'
-            echo
-            echo 'See `LICENSE.md` in the repository for the license terms of each module.'
-          } > "$notes"
-
-          url="$(gh release create "$TAG" output/* \
+          notes="$(find bundle -type f -name release-notes.md -print -quit)"
+          mapfile -t files < <(find bundle -type f ! -name release-notes.md | sort)
+          if [[ -z "$notes" || ${#files[@]} -eq 0 ]]; then
+            echo 'The release bundle is incomplete.' >&2
+            exit 1
+          fi
+          url="$(gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "${TITLE:-$TAG}" \
+            --title "${TITLE:-Mekanism Community Edition - $TAG}" \
             --notes-file "$notes")"
           echo "Published: $url"
           echo "Published release: $url" >> "$GITHUB_STEP_SUMMARY"
