@@ -3,10 +3,15 @@
 # Smoke test for the Mekanism coremod (mekanism.coremod). CI runs it against the
 # jars it has just built, because the game itself cannot be started there.
 #
-# It reproduces the crash seen with NuclearCraft 1.9.269 (an older copy of
-# mekanism.api inside another coremod jar wins on the launch class loader and
-# Mekanism dies with NoSuchFieldError: METHANE_BURN_TIME) with the real
-# launchwrapper class loader and checks that the coremod fixes it. See Smoke.java.
+# It reproduces two crashes with the real launchwrapper class loader and checks
+# that the coremod fixes the first and does not cause the second:
+#  - NuclearCraft 1.9.269 carries an older copy of mekanism.api inside its own
+#    coremod jar, that jar wins on the launch class loader, and Mekanism dies
+#    with NoSuchFieldError: METHANE_BURN_TIME;
+#  - a first version of the coremod threw away what Forge's transformers had
+#    done to the classes of mekanism.api, and the game died with a
+#    ClassCastException on the first event after Mekanism had registered.
+# See Smoke.java.
 #
 # Usage: run.sh <jar that contains the coremod (Core or ALL)> [launchwrapper jar]
 #
@@ -60,6 +65,7 @@ compile() {
 compile "$work/stubs" "$here/stubs"
 compile "$work/shadow" "$here/shadow"
 compile "$work/own" "$here/own"
+compile "$work/support" "$here/support" -cp "$launchwrapper"
 jar cf "$work/shadow.jar" -C "$work/shadow" .
 jar cf "$work/own.jar" -C "$work/own" .
 mkdir -p "$work/harness"
@@ -68,20 +74,38 @@ javac -nowarn -cp "$launchwrapper" -d "$work/harness" "$here/Smoke.java"
 transcript="$work/transcript.txt"
 status=0
 java -cp "$work/harness:$launchwrapper" Smoke \
-    "$mekanism_jar" "$work/shadow.jar" "$work/stubs" "$work/own.jar" "$work" 2>&1 \
+    "$mekanism_jar" "$work/shadow.jar" "$work/stubs" "$work/own.jar" "$work/support" "$work" 2>&1 \
     | tee "$transcript" || status="${PIPESTATUS[0]}"
 
-# The job log of a run cannot be read through the GitHub API, an annotation can:
-# repeat the transcript as one.
+# The job log of a run cannot be read through the GitHub API, an annotation can.
+# An annotation holds about 4000 characters, so the transcript goes out in parts.
 if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
-    text="Jar: $(basename "$mekanism_jar")"$'\n'"$(cat "$transcript")"
-    text="${text//\%/%25}"
-    text="${text//$'\r'/%0D}"
-    text="${text//$'\n'/%0A}"
     if [[ "$status" -eq 0 ]]; then
-        echo "::notice title=Coremod smoke test::$text"
+        level='notice'
+        title='Coremod smoke test'
     else
-        echo "::error title=Coremod smoke test failed::$text"
+        level='error'
+        title='Coremod smoke test failed'
     fi
+
+    parts=()
+    chunk="Jar: $(basename "$mekanism_jar")"
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if (( ${#chunk} + ${#line} > 3000 )); then
+            parts+=("$chunk")
+            chunk=''
+        fi
+        chunk+="${chunk:+$'\n'}$line"
+    done < "$transcript"
+    parts+=("$chunk")
+
+    index=0
+    for chunk in "${parts[@]}"; do
+        index=$((index + 1))
+        text="${chunk//\%/%25}"
+        text="${text//$'\r'/%0D}"
+        text="${text//$'\n'/%0A}"
+        echo "::${level} title=${title} (part ${index} of ${#parts[@]})::${text}"
+    done
 fi
 exit "$status"
