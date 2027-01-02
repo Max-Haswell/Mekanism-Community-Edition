@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.CodeSource;
 import java.util.Date;
 import java.util.Enumeration;
@@ -36,14 +37,17 @@ import net.minecraft.util.ResourceLocation;
  * Opens the model files of the legacy JSON block models.
  * <p>
  * The resource manager is asked first, so a resource pack can still replace a
- * model. Some game setups make it answer "not found" for a file that is inside
- * our own mod file (a log from v6 showed this for models that the published
- * jar does contain; the cause was not found). When that happens the file is
- * read from the class path, and if that fails too, straight from the mod file
- * of the domain. The first failure also writes what the resource manager, its
- * packs and the mod file report, a test read of one file of every kind, and
- * what other mods have added to the game's resource classes, so the next log
- * can show where the disagreement is.
+ * model. It can answer "not found" for a file that is inside our own mod file:
+ * GTNHLib (and the forks of it in use) refuses assets/&lt;domain&gt;/models/*.json
+ * from a jar whose pack.mcmeta says a pack_format below 4 or that has no
+ * pack.mcmeta; the game log of v9 showed all 16 models refused this way while
+ * the jar contained them. The jars now say pack_format 4 (see build.gradle),
+ * and the read below is the safety net for a setup that still refuses: the
+ * file is then read from the class path, and if that fails too, straight from
+ * the mod file of the domain. The first failure writes what the resource
+ * manager, its packs and the mod file report (including the pack.mcmeta of the
+ * mod file), a test read of one file of every kind, and what other mods have
+ * added to the game's resource classes.
  */
 @SideOnly(Side.CLIENT)
 final class LegacyModelResources
@@ -103,9 +107,18 @@ final class LegacyModelResources
             throw failure;
         }
         fallbackReads++;
-        Mekanism.logger.warn("The resource manager could not read " + location
+        String message = "The resource manager could not read " + location
               + " (" + failure.getMessage() + "); it was read from " + source
-              + " instead.");
+              + " instead.";
+        if (fallbackReads == 1)
+        {
+            Mekanism.logger.warn(message);
+        }
+        else
+        {
+            // Every stitch logs how many files were read this way.
+            Mekanism.logger.debug(message);
+        }
         return stream;
     }
 
@@ -421,6 +434,7 @@ final class LegacyModelResources
             zip = new ZipFile(jar);
             report.append(", ").append(zip.size()).append(" entries, the file is ")
                   .append(zip.getEntry(entry) != null ? "present" : "MISSING");
+            report.append("\n  pack.mcmeta of the mod file: ").append(readMeta(zip));
         }
         catch (IOException exception)
         {
@@ -429,6 +443,28 @@ final class LegacyModelResources
         finally
         {
             close(zip);
+        }
+    }
+
+    /** The start of pack.mcmeta: its pack_format decides what GTNHLib allows. */
+    private static String readMeta(ZipFile zip)
+    {
+        try
+        {
+            ZipEntry meta = zip.getEntry("pack.mcmeta");
+            if (meta == null)
+            {
+                return "MISSING (FML then supplies one that says pack_format 1)";
+            }
+            InputStream stream = copy(zip.getInputStream(meta));
+            byte[] bytes = new byte[Math.min(stream.available(), 300)];
+            int count = stream.read(bytes);
+            return new String(bytes, 0, Math.max(count, 0), StandardCharsets.UTF_8)
+                  .replaceAll("\\s+", " ").trim();
+        }
+        catch (IOException exception)
+        {
+            return "cannot be read: " + exception;
         }
     }
 

@@ -76,10 +76,14 @@ jobs:
           text="${text//$'\n'/%0A}"
           echo "::notice title=Files of release ${TAG}::${text}"
 
+      # MIN_PACK_FORMAT=0: the pack_format of every jar is only reported here (annotation "pack_format
+      # of the mod jars"), because releases from before v10 say 1 and must still be verifiable.
+      # The release workflow enforces the rule (at least 4) for every new release.
       - name: Validate the files against the source tree at the tag
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
+          MIN_PACK_FORMAT: '0'
         run: |
           cp current/.github/scripts/validate-release-artifacts.sh tagged/.github/scripts/validate-release-artifacts.sh
           cd tagged

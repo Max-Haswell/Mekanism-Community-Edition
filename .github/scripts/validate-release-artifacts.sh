@@ -18,6 +18,12 @@ if [[ -z "$minecraft_version" || -z "$mod_version" ]]; then
     exit 1
 fi
 
+# The lowest pack_format that the pack.mcmeta of every mod jar (1.7.10) has to say, see
+# require_pack_format. 0 only reports the value: verify-release.yml sets it, because it also
+# looks at releases from before that rule.
+min_pack_format="${MIN_PACK_FORMAT:-4}"
+pack_format_report=''
+
 if [[ -z "$artifact_prefix" ]]; then
     artifact_prefix="Mekanism-Community-Edition-${minecraft_version}-${mod_version}"
 
@@ -105,19 +111,25 @@ reject_matching_entry() {
     fi
 }
 
-# Prints META-INF/MANIFEST.MF of a jar.
-read_manifest() {
+# Prints one text file of a jar.
+read_jar_entry() {
     local artifact="$1"
+    local entry="$2"
     if command -v unzip > /dev/null 2>&1; then
-        unzip -p "$artifact" META-INF/MANIFEST.MF | tr -d '\r'
+        unzip -p "$artifact" "$entry" | tr -d '\r'
         return
     fi
     local scratch absolute
     scratch="$(mktemp -d)"
     absolute="$(cd "$(dirname "$artifact")" && pwd)/$(basename "$artifact")"
-    (cd "$scratch" && jar xf "$absolute" META-INF/MANIFEST.MF)
-    tr -d '\r' < "$scratch/META-INF/MANIFEST.MF"
+    (cd "$scratch" && jar xf "$absolute" "$entry")
+    tr -d '\r' < "$scratch/$entry"
     rm -rf -- "$scratch"
+}
+
+# Prints META-INF/MANIFEST.MF of a jar.
+read_manifest() {
+    read_jar_entry "$1" META-INF/MANIFEST.MF
 }
 
 require_manifest_attribute() {
@@ -186,6 +198,62 @@ require_assets() {
         "All $total resource files of the source tree that belong in this jar are in it ($models of them under models/)."
 }
 
+# GTNHLib (and the forks of it that are in use) refuses to hand out assets/<domain>/models/*.json
+# and blockstates/*.json from a jar whose pack.mcmeta says a pack_format below 4, or that has no
+# pack.mcmeta at all (FML then supplies a dummy one that says 1). The legacy JSON block models are
+# opened through the resource manager, and the game log of v9 (pack_format 1) showed all 16 of them
+# refused: "ResourcePackFileNotFoundException" for files that the jar contains. So every mod jar
+# needs a pack.mcmeta with a pack_format of at least $min_pack_format.
+require_pack_format() {
+    local artifact="$1"
+    local name mcmeta format level
+    name="$(basename "$artifact")"
+
+    # The layout of the 1.12.2 branch is different; this check is for 1.7.10.
+    if [[ "$minecraft_version" != '1.7.10' ]]; then
+        return 0
+    fi
+
+    level=warning
+    if (( min_pack_format > 0 )); then
+        level=error
+    fi
+
+    if ! grep -Fqx 'pack.mcmeta' "$listing"; then
+        echo "pack.mcmeta is missing from $artifact" >&2
+        annotate "$level" "pack.mcmeta missing from $name" \
+            "The jar has no pack.mcmeta, so FML supplies one that says pack_format 1 and GTNHLib refuses the JSON models of the jar."
+        if (( min_pack_format > 0 )); then
+            exit 1
+        fi
+        return 0
+    fi
+
+    mcmeta="$(read_jar_entry "$artifact" pack.mcmeta)" || {
+        echo "Could not read pack.mcmeta from $artifact" >&2
+        exit 1
+    }
+    format="$(printf '%s' "$mcmeta" | tr -d '\n' \
+        | sed -n 's/.*"pack_format"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')"
+    if [[ -z "$format" ]]; then
+        echo "pack.mcmeta of $artifact has no numeric pack_format" >&2
+        annotate "$level" "pack_format missing in $name" "pack.mcmeta has no numeric pack.pack_format."
+        if (( min_pack_format > 0 )); then
+            exit 1
+        fi
+        return 0
+    fi
+
+    echo "pack.mcmeta of $artifact says pack_format $format"
+    if (( format < min_pack_format )); then
+        echo "pack_format $format of $artifact is below $min_pack_format: GTNHLib refuses the JSON models of such a jar" >&2
+        annotate error "pack_format too low in $name" \
+            "pack.mcmeta says pack_format $format; at least $min_pack_format is needed, or GTNHLib refuses models/*.json of the jar."
+        exit 1
+    fi
+    pack_format_report+="${name#"$artifact_prefix"-}=$format "
+}
+
 for spec in "${expected[@]}"; do
     classifier="${spec%%:*}"
     extension="${spec##*:}"
@@ -206,6 +274,14 @@ for spec in "${expected[@]}"; do
         echo "Artifact is empty or unreadable: $artifact" >&2
         exit 1
     fi
+
+    case "$classifier" in
+        API|MDK)
+            ;;
+        *)
+            require_pack_format "$artifact"
+            ;;
+    esac
 
     case "$classifier" in
         Core)
@@ -285,3 +361,10 @@ for spec in "${expected[@]}"; do
 
     echo "Validated $artifact"
 done
+
+# One annotation for all jars: GitHub shows at most 10 notices per step and the resource check above
+# already writes one per jar.
+if [[ -n "$pack_format_report" ]]; then
+    annotate notice "pack_format of the mod jars" \
+        "${pack_format_report}(GTNHLib refuses models/*.json of a jar below 4)"
+fi

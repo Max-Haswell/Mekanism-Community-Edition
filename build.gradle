@@ -207,6 +207,11 @@ tasks.register('alltJar', Jar) {
     }
 }
 
+// Every jar that is a mod carries pack.mcmeta, and it says pack_format 4. GTNHLib (and the forks of it in use)
+// refuses to hand out assets/<domain>/models/*.json and blockstates/*.json from a jar with a lower pack_format or
+// without pack.mcmeta (FML then supplies a dummy one that says 1). The legacy JSON block models of Ultimate,
+// MekaSuit and Nuclear are read through the resource manager, and with pack_format 1 the game refused all 16
+// (game log of v9). validate-release-artifacts.sh checks every jar.
 tasks.register('toolsJar', Jar) {
     dependsOn reobfuscatedJar
     archiveClassifier.set('Tools')
@@ -216,7 +221,7 @@ tasks.register('toolsJar', Jar) {
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        include 'mekanism/tools/**'
+        include 'mekanism/tools/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
@@ -230,7 +235,7 @@ tasks.register('generatorsJar', Jar) {
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        include 'mekanism/generators/**', 'assets/mekanismgenerators/**'
+        include 'mekanism/generators/**', 'assets/mekanismgenerators/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
@@ -244,7 +249,7 @@ tasks.register('defensetechJar', Jar) {
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        include 'mekanism/defense/**', 'defense/**', 'assets/defense/**'
+        include 'mekanism/defense/**', 'defense/**', 'assets/defense/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
@@ -261,7 +266,7 @@ tasks.register('ultimateJar', Jar) {
         include 'logo.png'
     }
     from(reobfuscatedContents) {
-        include 'mekanism/ultimate/**', 'assets/mekanismultimate/**'
+        include 'mekanism/ultimate/**', 'assets/mekanismultimate/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
@@ -275,7 +280,7 @@ tasks.register('nuclearJar', Jar) {
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        include 'mekanism/nuclear/**', 'assets/mekanismnuclear/**'
+        include 'mekanism/nuclear/**', 'assets/mekanismnuclear/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
@@ -289,7 +294,7 @@ tasks.register('mekasuitJar', Jar) {
         expand 'version': mod_version, 'mc_version': minecraft_version, 'fmp_version': FMP_version
     }
     from(reobfuscatedContents) {
-        include 'mekanism/mekasuit/**', 'assets/mekanismmekasuit/**'
+        include 'mekanism/mekasuit/**', 'assets/mekanismmekasuit/**', 'pack.mcmeta'
         exclude 'mcmod.info'
     }
 }
