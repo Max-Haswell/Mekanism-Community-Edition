@@ -19,9 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureMap;
-import net.minecraft.client.resources.IResource;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.ResourceLocation;
 
@@ -57,11 +55,9 @@ final class LegacyJsonModel
                   + key);
         }
 
-        IResource resource = Minecraft.getMinecraft().getResourceManager()
-              .getResource(location);
         JsonObject json;
-        Reader reader = new InputStreamReader(resource.getInputStream(),
-              StandardCharsets.UTF_8);
+        Reader reader = new InputStreamReader(
+              LegacyModelResources.open(location), StandardCharsets.UTF_8);
         try
         {
             json = new JsonParser().parse(reader).getAsJsonObject();

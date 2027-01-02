@@ -70,6 +70,7 @@ public final class LegacyJsonModelRenderer
             return;
         }
         models.clear();
+        int fallbackBefore = LegacyModelResources.getFallbackReads();
         for (String location : registeredModels)
         {
             try
@@ -84,6 +85,12 @@ public final class LegacyJsonModelRenderer
                       + location, exception);
             }
         }
+        int fallbackReads = LegacyModelResources.getFallbackReads()
+              - fallbackBefore;
+        Mekanism.logger.info("Legacy block models loaded: " + models.size()
+              + " of " + registeredModels.size()
+              + (fallbackReads > 0 ? " (" + fallbackReads
+                    + " files were read without the resource manager)" : ""));
     }
 
     @Override
