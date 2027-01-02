@@ -51,7 +51,30 @@ if [[ -f "$repo_root/src/main/java/mekanism/mekasuit/common/MekanismMekaSuit.jav
 fi
 
 listing="$(mktemp)"
-trap 'rm -f -- "$listing"' EXIT
+listing_sorted="$(mktemp)"
+expected_assets="$(mktemp)"
+trap 'rm -f -- "$listing" "$listing_sorted" "$expected_assets"' EXIT
+
+# Every resource file of the source tree that the build packages. processResources
+# drops mcmod.info (each jar gets its own) and *.blend*; the file names are relative
+# to src/main/resources, like the entries of a jar.
+if [[ -d "$repo_root/src/main/resources/assets" ]]; then
+    (cd "$repo_root/src/main/resources" && find assets -type f ! -name '*.blend*' | LC_ALL=C sort) > "$expected_assets"
+fi
+
+# Prints a message as a workflow annotation: the log of a run cannot always be
+# read afterwards, an annotation can. Does nothing outside GitHub Actions.
+annotate() {
+    local level="$1"
+    local title="$2"
+    local text="$3"
+    if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
+        text="${text//\%/%25}"
+        text="${text//$'\r'/%0D}"
+        text="${text//$'\n'/%0A}"
+        echo "::${level} title=${title}::${text}"
+    fi
+}
 
 require_exact_entry() {
     local entry="$1"
@@ -123,6 +146,46 @@ require_coremod() {
     require_manifest_attribute 'FMLCorePluginContainsFMLMod' 'true' "$artifact"
 }
 
+# The game logs "Unable to load legacy block model ..." for a model file that is
+# not in the jar. So check that every resource file of the source tree is in the
+# jar that is meant to carry it: ALL and DEV take everything, a module jar takes
+# the assets of its own domain and Core keeps the rest.
+#   $2: pattern of the paths that the jar must contain
+#   $3: pattern of the paths to leave out of that (optional)
+require_assets() {
+    local artifact="$1"
+    local include="$2"
+    local exclude="${3:-^$}"
+    local wanted missing total models
+
+    # The layout of the 1.12.2 branch is different; this check is for 1.7.10.
+    if [[ "$minecraft_version" != '1.7.10' || ! -s "$expected_assets" ]]; then
+        return 0
+    fi
+
+    wanted="$(grep -E "$include" "$expected_assets" | grep -Ev "$exclude" || true)"
+    if [[ -z "$wanted" ]]; then
+        return 0
+    fi
+    total="$(printf '%s\n' "$wanted" | wc -l | tr -d ' ')"
+    models="$(printf '%s\n' "$wanted" | grep -c '/models/' || true)"
+
+    LC_ALL=C sort -u "$listing" > "$listing_sorted"
+    missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$wanted") "$listing_sorted")"
+    if [[ -n "$missing" ]]; then
+        local count
+        count="$(printf '%s\n' "$missing" | wc -l | tr -d ' ')"
+        echo "$count of $total resource files of the source tree are missing from $artifact:" >&2
+        printf '%s\n' "$missing" | head -40 >&2
+        annotate error "Resource files missing from $(basename "$artifact")" \
+            "$count of $total resource files of the source tree are not in the jar. First ones:"$'\n'"$(printf '%s\n' "$missing" | head -25)"
+        exit 1
+    fi
+    echo "All $total resource files ($models of them under models/) are in $artifact"
+    annotate notice "Resource files in $(basename "$artifact")" \
+        "All $total resource files of the source tree that belong in this jar are in it ($models of them under models/)."
+}
+
 for spec in "${expected[@]}"; do
     classifier="${spec%%:*}"
     extension="${spec##*:}"
@@ -155,6 +218,7 @@ for spec in "${expected[@]}"; do
             if [[ "$minecraft_version" == '1.7.10' ]]; then
                 require_coremod "$artifact"
             fi
+            require_assets "$artifact" '^assets/' '^assets/(mekanismgenerators|mekanismultimate|mekanismnuclear|mekanismmekasuit|defense)/'
             ;;
         ALL)
             require_exact_entry 'mekanism/common/Mekanism.class' "$artifact"
@@ -172,6 +236,7 @@ for spec in "${expected[@]}"; do
                 require_exact_entry 'defense/common/DefenseTech.class' "$artifact"
                 require_coremod "$artifact"
             fi
+            require_assets "$artifact" '^assets/'
             ;;
         API)
             require_matching_entry '^mekanism/api/.*\.class$' 'compiled Mekanism API class' "$artifact"
@@ -183,13 +248,16 @@ for spec in "${expected[@]}"; do
         DEV)
             require_exact_entry 'mekanism/common/Mekanism.class' "$artifact"
             require_exact_entry 'mekanism/common/Mekanism.java' "$artifact"
+            require_assets "$artifact" '^assets/'
             ;;
         DefenseTech)
             require_exact_entry 'defense/common/DefenseTech.class' "$artifact"
+            require_assets "$artifact" '^assets/defense/'
             ;;
         Generators)
             require_exact_entry 'mcmod.info' "$artifact"
             require_exact_entry 'mekanism/generators/common/MekanismGenerators.class' "$artifact"
+            require_assets "$artifact" '^assets/mekanismgenerators/'
             ;;
         MDK)
             require_matching_entry '^mekanism/api/.*\.java$' 'Mekanism API source' "$artifact"
@@ -201,14 +269,17 @@ for spec in "${expected[@]}"; do
         Ultimate)
             require_exact_entry 'mcmod.info' "$artifact"
             require_exact_entry 'mekanism/ultimate/common/MekanismUltimate.class' "$artifact"
+            require_assets "$artifact" '^assets/mekanismultimate/'
             ;;
         Nuclear)
             require_exact_entry 'mcmod.info' "$artifact"
             require_exact_entry 'mekanism/nuclear/common/MekanismNuclear.class' "$artifact"
+            require_assets "$artifact" '^assets/mekanismnuclear/'
             ;;
         MekaSuit)
             require_exact_entry 'mcmod.info' "$artifact"
             require_exact_entry 'mekanism/mekasuit/common/MekanismMekaSuit.class' "$artifact"
+            require_assets "$artifact" '^assets/mekanismmekasuit/'
             ;;
     esac
 

@@ -1,0 +1,86 @@
+name: Verify a published release
+
+# Downloads the files of a published release and checks them the way the release
+# build checks its own files: classes, manifest entries and resource files
+# (.github/scripts/validate-release-artifacts.sh), against the source tree at the
+# tag. It also prints the size and SHA-256 of every file, so that the file a user
+# has can be compared with the file that was published.
+#
+#   gh workflow run verify-release.yml --repo Max-Haswell/Mekanism-Community-Edition \
+#       --ref <a branch that has this file> -f tag=v6
+#
+# It changes nothing: the token can only read.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release to check, for example v6
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify ${{ inputs.tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the source tree at the tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+          path: tagged
+          persist-credentials: false
+
+      # The scripts at an old tag may not have the newest checks.
+      - name: Check out the current checks
+        uses: actions/checkout@v7
+        with:
+          path: current
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download the release files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p assets
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+          ls -l assets
+
+      - name: Print size and SHA-256 of every file
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          table=''
+          while IFS= read -r file; do
+              size="$(wc -c < "$file" | tr -d ' ')"
+              sum="$(sha256sum "$file" | cut -d' ' -f1)"
+              table+="$(basename "$file")  $size bytes  sha256 $sum"$'\n'
+          done < <(find assets -type f | LC_ALL=C sort)
+          printf '%s' "$table"
+          text="${table//\%/%25}"
+          text="${text//$'\r'/%0D}"
+          text="${text//$'\n'/%0A}"
+          echo "::notice title=Files of release ${TAG}::${text}"
+
+      - name: Validate the files against the source tree at the tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          cp current/.github/scripts/validate-release-artifacts.sh tagged/.github/scripts/validate-release-artifacts.sh
+          cd tagged
+          bash .github/scripts/validate-release-artifacts.sh ../assets "Mekanism.Community.Edition-${TAG}"
