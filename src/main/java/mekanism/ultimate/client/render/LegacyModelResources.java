@@ -15,9 +15,11 @@ import java.lang.reflect.Method;
 import java.net.URL;
 import java.security.CodeSource;
 import java.util.Date;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import mekanism.common.Mekanism;
@@ -39,12 +41,19 @@ import net.minecraft.util.ResourceLocation;
  * jar does contain; the cause was not found). When that happens the file is
  * read from the class path, and if that fails too, straight from the mod file
  * of the domain. The first failure also writes what the resource manager, its
- * packs and the mod file report, so the next log can show where the
- * disagreement is.
+ * packs and the mod file report, a test read of one file of every kind, and
+ * what other mods have added to the game's resource classes, so the next log
+ * can show where the disagreement is.
  */
 @SideOnly(Side.CLIENT)
 final class LegacyModelResources
 {
+    /** Mods (by part of the id or of the file name) named in the first report. */
+    private static final String[] RELATED_MODS = {"gtnhlib", "angelica",
+          "hodgepodge", "archaicfix", "falsetweaks", "lwjgl3ify", "unimixins",
+          "spongemixins", "mixinbooter", "optifine", "fastcraft", "neodymium",
+          "lumi", "mcpatcher", "resourc", "texture"};
+
     private static boolean diagnosed;
     private static int fallbackReads;
 
@@ -240,26 +249,43 @@ final class LegacyModelResources
             return;
         }
         diagnosed = true;
+        StringBuilder report = new StringBuilder(
+              "Details of the first model file the resource manager could not read:");
         try
         {
-            StringBuilder report = new StringBuilder(
-                  "Details of the first model file the resource manager could not read:");
             report.append("\n  wanted: ").append(entry);
             report.append("\n  thread: ").append(Thread.currentThread().getName());
             report.append("\n  error: ").append(failure);
+            StackTraceElement[] frames = failure.getStackTrace();
+            for (int index = 0; index < frames.length && index < 12; index++)
+            {
+                report.append("\n    at ").append(frames[index]);
+            }
             IResourceManager manager =
                   Minecraft.getMinecraft().getResourceManager();
             report.append("\n  resource manager: ")
                   .append(manager.getClass().getName());
-            appendPacks(report, manager, location, entry);
+            try
+            {
+                appendPacks(report, manager, location, entry);
+            }
+            catch (Throwable throwable)
+            {
+                report.append("\n  packs of the domain: could not be listed: ")
+                      .append(throwable);
+            }
             appendFiles(report, location.getResourceDomain(), entry);
-            Mekanism.logger.warn(report.toString());
+            appendProbes(report, manager, jarFor(location.getResourceDomain()));
+            appendRetry(report, manager, location);
+            appendHooks(report);
+            appendMods(report);
         }
         catch (Throwable throwable)
         {
-            Mekanism.logger.warn("Could not collect the details of the failed "
-                  + "model read", throwable);
+            report.append("\n  (the report stops here: ").append(throwable)
+                  .append(')');
         }
+        Mekanism.logger.warn(report.toString());
     }
 
     private static void appendPacks(StringBuilder report,
@@ -324,16 +350,62 @@ final class LegacyModelResources
         {
             line.append(" (probe failed: ").append(throwable).append(')');
         }
+        line.append(", directRead=").append(probePack(pack, location));
         return line.toString();
+    }
+
+    /** Asks one pack for the file itself, without the resource manager. */
+    private static String probePack(IResourcePack pack, ResourceLocation location)
+    {
+        try
+        {
+            InputStream stream = copy(pack.getInputStream(location));
+            return stream == null ? "null" : stream.available() + " bytes";
+        }
+        catch (Throwable throwable)
+        {
+            return "FAILED(" + throwable.getClass().getSimpleName() + ")";
+        }
+    }
+
+    /** Asks the resource manager for the file. */
+    private static String probeManager(IResourceManager manager,
+          ResourceLocation location)
+    {
+        try
+        {
+            InputStream stream =
+                  copy(manager.getResource(location).getInputStream());
+            return stream == null ? "null" : "ok";
+        }
+        catch (Throwable throwable)
+        {
+            return "FAILED(" + throwable.getClass().getSimpleName() + ")";
+        }
     }
 
     private static void appendFiles(StringBuilder report, String domain,
           String entry)
     {
         ClassLoader loader = LegacyModelResources.class.getClassLoader();
-        URL url = loader == null ? null : loader.getResource(entry);
+        StringBuilder urls = new StringBuilder();
+        try
+        {
+            Enumeration<URL> found = loader == null ? null
+                  : loader.getResources(entry);
+            int count = 0;
+            while (found != null && found.hasMoreElements() && count < 6)
+            {
+                urls.append(count == 0 ? "" : ", ").append(found.nextElement());
+                count++;
+            }
+        }
+        catch (Throwable throwable)
+        {
+            urls.append("failed: ").append(throwable);
+        }
         report.append("\n  class path lookup: ")
-              .append(url == null ? "not found" : url.toString());
+              .append(urls.length() == 0 ? "not found" : urls.toString());
         File jar = jarFor(domain);
         if (jar == null)
         {
@@ -357,6 +429,205 @@ final class LegacyModelResources
         finally
         {
             close(zip);
+        }
+    }
+
+    /**
+     * Reads one file of every kind (model, other json, texture, language
+     * file) of every domain in the mod file through the resource manager, so
+     * the log shows whether only the model files are refused.
+     */
+    private static void appendProbes(StringBuilder report,
+          IResourceManager manager, File jar)
+    {
+        if (jar == null)
+        {
+            return;
+        }
+        ZipFile zip = null;
+        try
+        {
+            zip = new ZipFile(jar);
+            Map<String, Map<String, String>> samples =
+                  new TreeMap<String, Map<String, String>>();
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements())
+            {
+                ZipEntry zipEntry = entries.nextElement();
+                String name = zipEntry.getName();
+                if (zipEntry.isDirectory() || !name.startsWith("assets/"))
+                {
+                    continue;
+                }
+                int slash = name.indexOf('/', 7);
+                if (slash < 0)
+                {
+                    continue;
+                }
+                String domain = name.substring(7, slash);
+                String path = name.substring(slash + 1);
+                String kind = kindOf(path);
+                if (kind == null)
+                {
+                    continue;
+                }
+                Map<String, String> kinds = samples.get(domain);
+                if (kinds == null)
+                {
+                    kinds = new TreeMap<String, String>();
+                    samples.put(domain, kinds);
+                }
+                if (!kinds.containsKey(kind))
+                {
+                    kinds.put(kind, path);
+                }
+            }
+            report.append("\n  test reads through the resource manager "
+                  + "(first file of each kind per domain):");
+            for (Map.Entry<String, Map<String, String>> domain
+                  : samples.entrySet())
+            {
+                report.append("\n    ").append(domain.getKey()).append(':');
+                for (Map.Entry<String, String> sample
+                      : domain.getValue().entrySet())
+                {
+                    report.append(' ').append(sample.getKey()).append(' ')
+                          .append(probeManager(manager, new ResourceLocation(
+                                      domain.getKey(), sample.getValue())))
+                          .append(';');
+                }
+            }
+        }
+        catch (Throwable throwable)
+        {
+            report.append("\n  test reads: could not be done: ").append(throwable);
+        }
+        finally
+        {
+            close(zip);
+        }
+    }
+
+    private static String kindOf(String path)
+    {
+        if (path.startsWith("models/"))
+        {
+            return path.endsWith(".json") ? "models/*.json" : "models/other";
+        }
+        if (path.startsWith("blockstates/"))
+        {
+            return "blockstates";
+        }
+        if (path.endsWith(".json"))
+        {
+            return "other.json";
+        }
+        if (path.startsWith("textures/") && path.endsWith(".png"))
+        {
+            return "textures/*.png";
+        }
+        if (path.startsWith("lang/"))
+        {
+            return "lang";
+        }
+        return null;
+    }
+
+    /** The same file once more: a second answer that differs points to timing. */
+    private static void appendRetry(StringBuilder report,
+          IResourceManager manager, ResourceLocation location)
+    {
+        report.append("\n  same file asked again through the resource manager: ")
+              .append(probeManager(manager, location));
+    }
+
+    /**
+     * Members that other mods (through Mixin) have added to the game's
+     * resource classes. Their names carry a '$'; the vanilla classes have none
+     * apart from the synthetic "access$" methods.
+     */
+    private static void appendHooks(StringBuilder report)
+    {
+        Class<?>[] types = {AbstractResourcePack.class, FileResourcePack.class,
+              FallbackResourceManager.class, SimpleReloadableResourceManager.class};
+        report.append("\n  members other mods added to the game's resource "
+              + "classes:");
+        for (Class<?> type : types)
+        {
+            StringBuilder names = new StringBuilder();
+            try
+            {
+                for (Method method : type.getDeclaredMethods())
+                {
+                    addHook(names, method.getName());
+                }
+                for (Field field : type.getDeclaredFields())
+                {
+                    addHook(names, field.getName());
+                }
+                for (Class<?> face : type.getInterfaces())
+                {
+                    String name = face.getName();
+                    if (!name.startsWith("java.")
+                          && !name.startsWith("net.minecraft."))
+                    {
+                        names.append(" implements ").append(name);
+                    }
+                }
+            }
+            catch (Throwable throwable)
+            {
+                names.append(" (cannot be listed: ").append(throwable).append(')');
+            }
+            report.append("\n    ").append(type.getSimpleName()).append(':')
+                  .append(names.length() == 0 ? " nothing" : names.toString());
+        }
+    }
+
+    private static void addHook(StringBuilder names, String name)
+    {
+        if (name.indexOf('$') >= 0 && !name.startsWith("access$"))
+        {
+            names.append(' ').append(name);
+        }
+    }
+
+    /** Versions of the mods that are known to touch resources or rendering. */
+    private static void appendMods(StringBuilder report)
+    {
+        try
+        {
+            StringBuilder found = new StringBuilder();
+            int count = 0;
+            for (ModContainer container : Loader.instance().getActiveModList())
+            {
+                String id = container.getModId().toLowerCase(Locale.ROOT);
+                File source = container.getSource();
+                String file = source == null ? ""
+                      : source.getName().toLowerCase(Locale.ROOT);
+                for (String related : RELATED_MODS)
+                {
+                    if (id.contains(related) || file.contains(related))
+                    {
+                        if (count++ < 40)
+                        {
+                            found.append("\n    ").append(container.getModId())
+                                  .append(' ').append(container.getVersion())
+                                  .append(" (")
+                                  .append(source == null ? "?" : source.getName())
+                                  .append(')');
+                        }
+                        break;
+                    }
+                }
+            }
+            report.append("\n  mods that may touch resources or rendering (")
+                  .append(count).append("):")
+                  .append(count == 0 ? " none" : found.toString());
+        }
+        catch (Throwable throwable)
+        {
+            report.append("\n  mods: could not be listed: ").append(throwable);
         }
     }
 }
